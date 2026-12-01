@@ -1,17 +1,21 @@
-# 🛡️ Antigravity Mobile Companion v2.5 — Dual-Engine Antigravity IDE + ChatGPT PC (Codex Desktop) + Đồng Bộ WebSocket Realtime + Tự Host Bảo Mật 100%
+# 🛡️ Antigravity Mobile Companion v2.5.1 — Dual-Engine Antigravity IDE + ChatGPT PC (Codex Desktop) + Đồng Bộ WebSocket Realtime + Tự Host Bảo Mật 100%
 
-> **Điều khiển trực tiếp cả hai ứng dụng Antigravity Desktop VÀ ChatGPT PC (Codex Desktop) đang mở trên máy PC của bạn từ Điện thoại / Máy tính bảng / Laptop qua Wi-Fi LAN, Tailscale VPN hoặc 4G/5G (Cloudflare Quick Tunnel miễn phí) — giao diện chuẩn Google Antigravity + ChatGPT PC trên cả Desktop (`#f9f9f8`) lẫn Mobile Web (`#1e1f1c`), đồng bộ hạn mức gói 5 giờ / hằng tuần theo thời gian thực, hỗ trợ giao việc & stream phản hồi cho cả phiên Local Codex (`01a...`) lẫn phiên Dự án Cloud/TPP (`6af...`), chống lặp prompt sửa/rewind & gõ dấu IME tiếng Việt, khóa cứng `window.visualViewport` trên iOS/Android, chống trễ/lặp lệnh (TTL + Idempotency) và 100% dữ liệu nằm trọn trên máy tính của bạn (Zero-Data-Leak).**
+> **Điều khiển trực tiếp cả hai ứng dụng Antigravity Desktop VÀ ChatGPT PC (Codex Desktop) đang mở trên máy PC của bạn từ Điện thoại / Máy tính bảng / Laptop qua Wi-Fi LAN, Tailscale VPN hoặc 4G/5G (Cloudflare Quick Tunnel miễn phí) — giao diện chuẩn Google Antigravity + ChatGPT PC trên cả Desktop (`#f9f9f8`) lẫn Mobile Web (`#1e1f1c`), chạy ngầm ẩn 100% cửa sổ console (`pythonw.exe`), đồng bộ hạn mức gói 5 giờ / hằng tuần theo thời gian thực, hỗ trợ giao việc & stream phản hồi cho cả phiên Local Codex (`01a...`) lẫn phiên Dự án Cloud/TPP (`6af...`), chống lặp prompt sửa/rewind & gõ dấu IME tiếng Việt, khóa cứng `window.visualViewport` trên iOS/Android, chống trễ/lặp lệnh (TTL + Idempotency) và 100% dữ liệu nằm trọn trên máy tính của bạn (Zero-Data-Leak).**
 
 ---
 
-## 🌟 Điểm nổi bật trên phiên bản v2.5 (Cập nhật 27/11/2026 · xem [CHANGELOG.md](CHANGELOG.md))
+## 🌟 Điểm nổi bật trên phiên bản v2.5.1 (Cập nhật 01/12/2026 · xem [CHANGELOG.md](CHANGELOG.md))
 
-- **✨ Mới trên v2.5.0**:
+- **✨ Mới trên v2.5.1**:
+  - **Chạy ngầm ẩn hoàn toàn cửa sổ console (`pythonw.exe`)**: Cả chế độ `--detach` (WMI `Win32_Process.Create`) lẫn Scheduled Task tự khởi động cùng Windows (`install-and-run.ps1`) tự động ưu tiên `pythonw.exe`, không còn bật cửa sổ `conhost.exe`.
+  - **Tự động đồng bộ phiên bản GitHub ↔ `aihot.vn` (`release-manifest.json`)**: Lưu tập trung thông tin phiên bản, mốc phát hành, hướng dẫn và changelog ngay trong kho để cổng cộng đồng `aihot.vn` luôn khớp bản mới nhất trên GitHub.
+  - **Banner khởi động theo phiên bản động & `src/RemoteAntigravityAgent.tsx` sạch 100%**.
+- **✨ Đã bao gồm đầy đủ từ v2.5.0**:
   - **Khử trùng lặp bước `step_index` & ChatGPT > 6 bước**: Loại bỏ hoàn toàn bong bóng prompt bị lặp khi sửa/rewind hội thoại trong Antigravity IDE hoặc khi phiên ChatGPT PC chạy dài > 6 bước; tự động che bí mật (`_sanitize_companion_text`) trước khi đối chiếu.
   - **WebSocket Ping / Close bảo toàn byte gốc (RFC 6455)**: Phản hồi chuẩn Close (`0x8`) và giữ nguyên payload nhị phân Ping (`0x9` -> `0xA`) giúp giữ kết nối bền bỉ qua 4G/5G & Cloudflare Tunnel.
   - **Ẩn AI Subagent & `run_workflow` Worker**: Sidebar chỉ hiển thị đúng các phiên làm việc chính của bạn, không bị nhiễu bởi luồng phụ.
   - **Gõ tiếng Việt IME chuẩn & Sao chép tự do**: Chặn gửi nhầm khi đang gõ tổ hợp dấu tiếng Việt (`isComposing` / `keyCode 229`) và cho phép bôi đen/copy tự do trên toàn khung hội thoại.
-  - **20/20 bài kiểm thử bảo mật & hồi quy đạt 100% PASS** (`python test_companion_security.py`).
+  - **21/21 bài kiểm thử bảo mật & hồi quy đạt 100% PASS** (`python test_companion_security.py`).
 
 0. **🤖 Đồng Bộ Kép (Dual-Engine): Antigravity IDE + ChatGPT PC (Codex Desktop)**:
    - **Chuyển Đổi Tức Thì `ANTIGRAVITY` ↔ `CHATGPT`**: Đồng bộ đầy đủ danh sách **Đã ghim**, **Dự án Công việc** (`Phiên AI`, `BUSINESS`, `CLAUDE CODE`, `LUYỆN CỜ CODEX`...) và **Trò chuyện ChatGPT** từ `~/.codex/` (`state_5.sqlite`, `codex.db`, `codex-dev.db`, `thread_history_1.sqlite` kèm theo dõi `-wal`/`-shm` và `thread-writer-locks` realtime).
@@ -87,7 +91,7 @@ Repo đi kèm bộ kiểm thử tự động `test_companion_security.py` giúp 
 python test_companion_security.py
 ```
 
-Bộ kiểm thử xác minh tự động 18/18 tiêu chí:
+Bộ kiểm thử xác minh tự động 21/21 tiêu chí:
 1. Khởi chạy Companion Server & phục vụ giao diện Web tĩnh.
 2. Giao diện chuẩn Google Antigravity (`Sidebar #f3f3f2`, `Pinned Conversations`, `Conversation History`, `Customizations`, khung nhập 2 tầng `Ask anything, @ to mention, / for actions`, bộ font `Google Sans` offline, Zero external QR leak).
 3. Chặn truy cập trái phép khi không có mã PIN (`HTTP 401`).
@@ -106,3 +110,6 @@ Bộ kiểm thử xác minh tự động 18/18 tiêu chí:
 16. WMI Detached Daemon (`--detach`): tiến trình sống độc lập 100% sau khi phiên lệnh cha kết thúc (chống Error 1033).
 17. Multi-Device Realtime Sync: tự xóa `sessionToken` cũ khi gặp `401/429` và đồng bộ WebSocket đa thiết bị không mất dấu vân tay.
 18. Dual-Engine Antigravity + ChatGPT PC (Codex Desktop v2.4): đồng bộ danh mục dự án, hạn mức 5 giờ/hằng tuần và đọc chi tiết/giao việc hai chiều cho cả phiên Local (`01a...`) lẫn Cloud/TPP (`6af...`).
+19. v2.5 Core Parity: bảo toàn payload nhị phân WebSocket Ping/Close (RFC 6455), lọc AI subagent/`run_workflow` worker khỏi sidebar và khử trùng lặp `step_index` khi sửa/rewind prompt.
+20. v2.5 UX Parity: chống gửi nhầm khi gõ tổ hợp dấu tiếng Việt IME (`isComposing` / `keyCode 229`) và gỡ `select-none` để bôi đen sao chép văn bản tự do.
+21. v2.5.1 Hidden Daemon & Auto-Sync Manifest: ưu tiên `pythonw.exe` chạy ngầm không mở cửa sổ `conhost.exe`, kiểm chứng `release-manifest.json` khớp `COMPANION_RUNTIME_VERSION` và banner phiên bản động.

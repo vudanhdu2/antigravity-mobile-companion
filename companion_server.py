@@ -109,7 +109,8 @@ CONFIG_FILE = COMPANION_DATA_DIR / "config.json"
 CMD_STATE_DB = COMPANION_DATA_DIR / "cmd_state.db"
 RUNTIME_STATE_FILE = COMPANION_DATA_DIR / "runtime_state.json"
 
-COMPANION_RUNTIME_VERSION = "2026.11.27-v2.5.0-dedup-ws-subagent-ime-parity"
+COMPANION_DISPLAY_VERSION = "v2.5.1"
+COMPANION_RUNTIME_VERSION = "2026.12.01-v2.5.1-pythonw-hidden-auto-sync"
 CMD_TTL_MS = 180_000          # Hard cap: 3 minutes max command age
 CMD_CLAIM_LEASE_MS = 60_000   # Atomic claim lease: 60 seconds
 
@@ -6419,6 +6420,21 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
 APP_CONFIG: dict = {}
 
 
+def _resolve_hidden_python_exe(py_exe: str | None = None) -> str:
+    """Ưu tiên pythonw.exe cạnh python.exe trên Windows để tiến trình WMI chạy ẩn 100%, không bật cửa sổ conhost."""
+    exe = py_exe or sys.executable
+    if os.name == "nt" and exe:
+        try:
+            p = Path(exe)
+            if p.name.lower() == "python.exe":
+                cand = p.with_name("pythonw.exe")
+                if cand.is_file():
+                    return str(cand)
+        except Exception:
+            pass
+    return exe
+
+
 def spawn_wmi_detached_companion(args: argparse.Namespace) -> int:
     COMPANION_DATA_DIR.mkdir(parents=True, exist_ok=True)
     cfg_init = load_or_create_config(custom_pin=args.pin or None, custom_port=args.port or None)
@@ -6453,8 +6469,9 @@ def spawn_wmi_detached_companion(args: argparse.Namespace) -> int:
 
     wmi_log = COMPANION_DATA_DIR / "companion_wmi.log"
     script_path = Path(__file__).resolve()
+    child_py = _resolve_hidden_python_exe(sys.executable)
     child_cmd = [
-        sys.executable,
+        child_py,
         str(script_path),
         "--foreground",
         "--no-browser",
@@ -6528,7 +6545,7 @@ def spawn_wmi_detached_companion(args: argparse.Namespace) -> int:
     tun_err = str(state_data.get("tunnelError") or "")
 
     print("=" * 76)
-    print("  ANTIGRAVITY MOBILE COMPANION v2.2 — WMI DETACHED DAEMON (CHỐNG ERROR 1033)")
+    print(f"  ANTIGRAVITY MOBILE COMPANION {COMPANION_DISPLAY_VERSION} — WMI DETACHED DAEMON (CHỐNG ERROR 1033)")
     print("=" * 76)
     print(f"  * Tiến trình Độc Lập  : PID {wmi_pid} (WMI Win32_Process — Tách khỏi Job Object AI)")
     print(f"  * Máy trạm (Host PC)  : {HOST_NAME}")
@@ -6621,7 +6638,7 @@ def main() -> None:
     _sync_runtime_state_file()
 
     print("=" * 76)
-    print("  ANTIGRAVITY MOBILE COMPANION v2.2 — HARDENED SYNC + WEBSOCKET REALTIME")
+    print(f"  ANTIGRAVITY MOBILE COMPANION {COMPANION_DISPLAY_VERSION} — HARDENED SYNC + WEBSOCKET REALTIME")
     print("=" * 76)
     print(f"  * Máy trạm (Host PC)  : {HOST_NAME}")
     print(f"  * Vùng dữ liệu Local  : {ANTIGRAVITY_DIR}")

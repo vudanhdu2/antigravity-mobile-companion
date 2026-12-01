@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 Write-Host "========================================================================" -ForegroundColor Cyan
 Write-Host "  🛡️  ANTIGRAVITY MOBILE COMPANION — CÀI ĐẶT & CHẠY 1-CHẠM (SELF-HOST)" -ForegroundColor Cyan
 Write-Host "========================================================================" -ForegroundColor Cyan
@@ -38,11 +38,13 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
     if (Test-Path $candPy) { $pyExe = $candPy }
 }
 
-# Đăng ký tự khởi động cùng Windows (hỗ trợ cả Laptop chạy Pin)
+# Đăng ký tự khởi động cùng Windows (hỗ trợ cả Laptop chạy Pin, ưu tiên pythonw.exe ẩn hoàn toàn cửa sổ console)
 try {
     $scriptFile = Join-Path $TargetDir "companion_server.py"
     $pyFull = (Get-Command $pyExe -ErrorAction Stop).Source
-    $stAction = New-ScheduledTaskAction -Execute $pyFull -Argument ("`"{0}`" --tunnel --detach --no-browser" -f $scriptFile) -WorkingDirectory $TargetDir
+    $pywCand = Join-Path (Split-Path -Parent $pyFull) "pythonw.exe"
+    $taskPy = if (Test-Path $pywCand) { $pywCand } else { $pyFull }
+    $stAction = New-ScheduledTaskAction -Execute $taskPy -Argument ("`"{0}`" --tunnel --detach --no-browser" -f $scriptFile) -WorkingDirectory $TargetDir
     $stTrigger = New-ScheduledTaskTrigger -AtLogOn
     $stSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName "AgMobileCompanionWatchdog" -Action $stAction -Trigger $stTrigger -Settings $stSettings -Force -ErrorAction SilentlyContinue | Out-Null

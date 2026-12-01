@@ -487,10 +487,33 @@ def run_test_suite() -> int:
         # 20. Kiểm thử chống gửi nhầm IME tiếng Việt (isComposing / keyCode 229) & bôi đen sao chép tự do trong web/index.html (v2.5)
         assert "!event.isComposing && event.keyCode!==229" in html_raw, "web/index.html thiếu chốt chặn IME tiếng Việt khi nhấn Enter!"
         assert '<body class="h-dvh w-screen flex flex-col select-none' not in html_raw, "web/index.html không được gắn select-none lên toàn bộ <body>!"
-        print("[PASS 20/20] v2.5 UX Parity: Chống gửi nhầm IME tiếng Việt (isComposing/229) & cho phép bôi đen sao chép văn bản tự do.")
+        print("[PASS 20/21] v2.5 UX Parity: Chống gửi nhầm IME tiếng Việt (isComposing/229) & cho phép bôi đen sao chép văn bản tự do.")
+
+        # 21. Kiểm thử v2.5.1 Hidden pythonw.exe Daemon, Dynamic Banner & release-manifest.json đồng bộ GitHub <-> aihot.vn
+        manifest_path = Path(__file__).resolve().parent / "release-manifest.json"
+        assert manifest_path.is_file(), "Thiếu release-manifest.json để tự động đồng bộ GitHub <-> aihot.vn!"
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        assert manifest_data.get("tag") == cs.COMPANION_DISPLAY_VERSION, (
+            f"release-manifest.json tag ({manifest_data.get('tag')}) lệch COMPANION_DISPLAY_VERSION ({cs.COMPANION_DISPLAY_VERSION})!"
+        )
+        assert manifest_data.get("runtime_version") == cs.COMPANION_RUNTIME_VERSION, (
+            f"release-manifest.json runtime_version ({manifest_data.get('runtime_version')}) lệch COMPANION_RUNTIME_VERSION ({cs.COMPANION_RUNTIME_VERSION})!"
+        )
+        assert isinstance(manifest_data.get("changelog"), list) and len(manifest_data["changelog"]) >= 4, "release-manifest.json thiếu changelog!"
+        server_src = (Path(__file__).resolve().parent / "companion_server.py").read_text(encoding="utf-8")
+        assert "ANTIGRAVITY MOBILE COMPANION v2.2" not in server_src, "companion_server.py vẫn còn banner v2.2 cũ!"
+        hidden_py = cs._resolve_hidden_python_exe(sys.executable)
+        if os.name == "nt" and Path(sys.executable).name.lower() == "python.exe" and Path(sys.executable).with_name("pythonw.exe").is_file():
+            assert Path(hidden_py).name.lower() == "pythonw.exe", f"_resolve_hidden_python_exe phải ưu tiên pythonw.exe, nhận được: {hidden_py}"
+        ps1_src = (Path(__file__).resolve().parent / "install-and-run.ps1").read_text(encoding="utf-8")
+        assert "pythonw.exe" in ps1_src, "install-and-run.ps1 phải ưu tiên pythonw.exe cho tác vụ khởi động nền!"
+        print(
+            f"[PASS 21/21] v2.5.1 Hidden Daemon & Auto-Sync Manifest: tag={manifest_data['tag']}, "
+            f"hidden_py={Path(hidden_py).name}, changelog={len(manifest_data['changelog'])} bản."
+        )
 
         print("=" * 78)
-        print("  KẾT QUẢ: 20/20 BÀI KIỂM THỬ BẢO MẬT, DUAL-ENGINE CHATGPT PC, MULTI-DEVICE & WEBSOCKET ĐẠT 100% (PASS)")
+        print("  KẾT QUẢ: 21/21 BÀI KIỂM THỬ BẢO MẬT, DUAL-ENGINE CHATGPT PC, MULTI-DEVICE & WEBSOCKET ĐẠT 100% (PASS)")
         print("=" * 78)
         return 0
     finally:

@@ -4,7 +4,18 @@ Toàn bộ lịch sử phiên bản, ngày giờ phát hành (múi giờ Việt 
 
 ---
 
-## `v2.5.0` — Phát hành: `27/11/2026 (GMT+7)`
+## `v2.5.1` — Phát hành: `01/12/2026 22:30 (GMT+7)`
+- **Chạy ngầm ẩn 100% cửa sổ console (`pythonw.exe`) trên Windows**:
+  - `companion_server.py` (`_resolve_hidden_python_exe` + `spawn_wmi_detached_companion`) và `install-and-run.ps1` (Scheduled Task `AgMobileCompanionWatchdog`) ưu tiên `pythonw.exe` khi chạy `--detach` / khởi động cùng Windows, loại bỏ hoàn toàn cửa sổ `conhost.exe` thừa.
+- **Nguồn sự thật `release-manifest.json` tự động đồng bộ GitHub ↔ `aihot.vn`**:
+  - Chuẩn hóa metadata phiên bản, mốc phát hành gốc (`created_at`), thời điểm cập nhật (`updated_at`), mô tả, lệnh cài và lịch sử phát hành ngay trong repo để `aihot.vn` tự động đối chiếu và cập nhật đồng bộ mỗi khi có bản mới trên GitHub.
+- **Đồng bộ mã nguồn sạch & hiển thị phiên bản động**:
+  - Đồng bộ `src/RemoteAntigravityAgent.tsx` sạch 100% (xóa comment địa chỉ nội bộ).
+  - Hiển thị phiên bản động `COMPANION_DISPLAY_VERSION` trên banner khởi động `companion_server.py` (xóa nhãn `v2.2` cũ) và mở rộng bộ kiểm thử tự động lên **21/21 PASS**.
+
+---
+
+## `v2.5.0` — Phát hành: `27/11/2026 (GMT+7)` · Commit `b99ad85`
 - **Khử trùng lặp bước `step_index` khi sửa/rewind prompt & mở rộng chống lặp cho ChatGPT > 6 bước**:
   - Loại bỏ triệt để bong bóng người dùng bị lặp khi `transcript_full.jsonl` ghi đè cùng `step_index` (sửa hoặc quay lại bước cũ trong Antigravity IDE).
   - Mở rộng kiểm tra trùng lặp trên toàn bộ danh sách tin nhắn (thay vì chỉ 6 bước cuối) cho cả phiên ChatGPT PC tiếp nối (`cg_cont_u_`), phiên đang stream (`cg_act_u_`) và gói gửi lạc quan (`_optimistic_convs`), đồng thời chạy bộ lọc che bí mật `_sanitize_companion_text` trước khi so khớp để không bao giờ lộ khóa và không gây lệch chuỗi.

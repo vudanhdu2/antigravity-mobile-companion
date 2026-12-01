@@ -1,0 +1,94 @@
+{
+  "id": "repo-ag-mobile-companion",
+  "skill_id": "repo_ag_mobile_companion",
+  "slug": "repo-ag-mobile-companion",
+  "version": "2.5.1",
+  "tag": "v2.5.1",
+  "runtime_version": "2026.12.01-v2.5.1-pythonw-hidden-auto-sync",
+  "cover_version_tag": "v251",
+  "repo_url": "https://github.com/vudanhdu2/antigravity-mobile-companion",
+  "category": "selfhost",
+  "language": "Python + TypeScript",
+  "pinned": true,
+  "official": true,
+  "install_cmd": "irm https://raw.githubusercontent.com/vudanhdu2/antigravity-mobile-companion/main/install-and-run.ps1 | iex",
+  "clone_cmd": "git clone https://github.com/vudanhdu2/antigravity-mobile-companion.git",
+  "author_id": "system_owner",
+  "author_name": "Vũ Danh Dự (Admin)",
+  "author_username": "vudanhdu999",
+  "created_at": 1792804968,
+  "updated_at": 1796139000,
+  "released_at": "01/12/2026 22:30 (GMT+7)",
+  "tests_passed": "21/21",
+  "github_about": "Antigravity Mobile Companion v2.5.1 — Tự Host (Self-Host) điều khiển Antigravity Desktop & ChatGPT PC từ điện thoại qua Wi-Fi LAN & 4G/5G Cloudflare Tunnel (Zero-Data-Leak)",
+  "title": "Antigravity Mobile Companion v2.5.1 — Dual-Engine Antigravity IDE + ChatGPT PC, Chạy Ngầm Ẩn Console, Khử Trùng step_index & WS Binary (Self-Host)",
+  "description": "Bộ mã nguồn mở & bản chạy 1-Click v2.5.1 (01/12/2026 · 21/21 bài kiểm thử PASS) giúp bạn tự host và điều khiển đồng thời cả Antigravity IDE lẫn ChatGPT PC (Codex Desktop) trên cả Desktop (#f9f9f8) lẫn Mobile Web (#1e1f1c chuẩn antigravity.google.com) qua Wi-Fi LAN hoặc 4G/5G Cloudflare Tunnel. Mới trên v2.5.x: chạy ngầm pythonw.exe ẩn 100% cửa sổ console/conhost trên Windows (WMI detach & Scheduled Task), release-manifest.json tự đồng bộ phiên bản giữa GitHub và aihot.vn, khử trùng lặp bước step_index khi sửa/rewind prompt & phiên ChatGPT > 6 bước (che bí mật 2 lớp), bảo toàn binary WebSocket Ping/Close RFC-6455, ẩn AI Subagent/run_workflow worker, chặn gửi nhầm IME tiếng Việt (isComposing/229), sao chép văn bản tự do và giữ 100% dữ liệu trên PC (Zero-Data-Leak).",
+  "guide_markdown": "### Cách 1: Chạy 1-Chạm bằng PowerShell (Khuyên dùng — luôn tự kéo bản mới nhất từ GitHub)\nMở **PowerShell** trên máy PC đang chạy Antigravity Desktop / ChatGPT PC và dán lệnh:\n```powershell\nirm https://raw.githubusercontent.com/vudanhdu2/antigravity-mobile-companion/main/install-and-run.ps1 | iex\n```\n\n### Cách 2: Clone Repo từ GitHub & bấm đúp `start-companion.bat`\n```bash\ngit clone https://github.com/vudanhdu2/antigravity-mobile-companion.git\ncd antigravity-mobile-companion\npython companion_server.py --tunnel --detach\n```\n\n### Kiểm thử 21/21 hạng mục Bảo mật, Dual-Engine ChatGPT PC, Khử Trùng step_index, Chạy Ngầm pythonw.exe & WebSocket Realtime\n```bash\npython test_companion_security.py\n```\n\n### Kết nối từ Điện thoại qua Wi-Fi LAN hoặc 4G/5G\n1. Giao diện chuẩn Google Antigravity + ChatGPT PC tự mở trên PC.\n2. Bấm nút **`Settings`** ở góc dưới bên trái Sidebar để mở bảng **Mã QR Offline & Bảo Mật Chủ Động**:\n   - **Chung mạng Wi-Fi**: Quét mã QR cột **Wi-Fi LAN**.\n   - **Đi ra ngoài dùng 4G/5G**: Bấm bật và quét mã QR cột **Cloudflare Tunnel (4G/5G)** (tự động đổi mã PIN sang Session Token 256-bit và đồng bộ Realtime qua `/ws`).",
+  "tags": [
+    "self-host",
+    "chatgpt-pc-codex",
+    "antigravity-ui",
+    "websocket-realtime",
+    "ttl-idempotency",
+    "zero-data-leak",
+    "cloudflare-tunnel",
+    "qr-offline"
+  ],
+  "cover_headline": "Antigravity Mobile Companion v2.5.1",
+  "cover_subline": "Điều Khiển Đồng Thời Antigravity IDE & ChatGPT PC (Codex) Qua Điện Thoại",
+  "cover_meta": "Chạy ngầm ẩn console · Khử trùng step_index · WS Binary RFC-6455 · 21/21 Tests PASS",
+  "changelog": [
+    {
+      "version": "v2.5.1",
+      "released_at": "01/12/2026 22:30 (GMT+7)",
+      "commit": "",
+      "summary": "Chạy ngầm ẩn 100% cửa sổ console (pythonw.exe), nguồn sự thật release-manifest.json tự đồng bộ GitHub ↔ aihot.vn & 21/21 tests PASS",
+      "changes": [
+        "Ưu tiên pythonw.exe cho WMI Detached Daemon (--detach) và Scheduled Task tự khởi động Windows (install-and-run.ps1) để không bật cửa sổ conhost.exe.",
+        "Bổ sung release-manifest.json làm nguồn sự thật duy nhất giúp aihot.vn và GitHub tự động cập nhật đồng bộ phiên bản, ảnh bìa và nhật ký phát hành.",
+        "Đồng bộ src/RemoteAntigravityAgent.tsx sạch 100% (xóa comment địa chỉ nội bộ) và hiển thị phiên bản động trên banner khởi động companion_server.py.",
+        "Mở rộng bộ kiểm thử tự động lên 21/21 bài PASS (test_companion_security.py)."
+      ]
+    },
+    {
+      "version": "v2.5.0",
+      "released_at": "27/11/2026 08:23 (GMT+7)",
+      "commit": "b99ad85",
+      "summary": "Khử trùng lặp step_index, WS Binary Ping/Close RFC-6455, ẩn AI Subagent & gõ tiếng Việt IME chuẩn",
+      "changes": [
+        "Khử trùng lặp bong bóng người dùng khi sửa/rewind cùng step_index trong Antigravity IDE và mở rộng chống lặp cho phiên ChatGPT > 6 bước (kèm che bí mật 2 lớp).",
+        "Bảo toàn byte gốc cho khung WebSocket Ping (0x9 -> 0xA) và Close (0x8) chuẩn RFC 6455 giúp kết nối bền bỉ qua 4G/5G Cloudflare Tunnel.",
+        "Tự động ẩn AI Subagent và run_workflow worker khỏi sidebar để chỉ hiển thị đúng phiên làm việc chính.",
+        "Chặn gửi nhầm khi đang gõ dấu tiếng Việt IME (isComposing / keyCode 229) và gỡ select-none cho phép bôi đen sao chép tự do."
+      ]
+    },
+    {
+      "version": "v2.4.0",
+      "released_at": "08/11/2026 18:50 (GMT+7)",
+      "commit": "8462141",
+      "summary": "Dual-Engine Antigravity IDE + ChatGPT PC (Codex Desktop) & hạn mức gói realtime",
+      "changes": [
+        "Chuyển đổi tức thì ANTIGRAVITY <-> CHATGPT trên cả Desktop và Mobile Web, đồng bộ Đã ghim, Dự án Công việc và Trò chuyện ChatGPT.",
+        "Hiển thị hạn mức gói 5 giờ / hằng tuần theo thời gian thực (wham/usage) và hỗ trợ giao việc, stream realtime cho cả phiên Local Codex (01a...) lẫn Cloud/TPP (6af...)."
+      ]
+    },
+    {
+      "version": "v2.3.0",
+      "released_at": "07/11/2026 22:09 (GMT+7)",
+      "commit": "7529c3e",
+      "summary": "Giao diện Mobile Web chuẩn antigravity.google.com & khóa window.visualViewport",
+      "changes": [
+        "Neo chặt khung nhập Prompt phía trên thanh địa chỉ và bàn phím ảo trên iOS/Android, bổ sung Bottom Sheet chọn Model và màn hình Home Mobile trực quan."
+      ]
+    },
+    {
+      "version": "v2.2.0",
+      "released_at": "29/10/2026 10:42 (GMT+7)",
+      "commit": "24e1d80",
+      "summary": "Multi-Device Realtime Sync, TTL/Idempotency SHA-256 & WMI Detached Daemon",
+      "changes": [
+        "Tự tách tiến trình bằng WMI Win32_Process.Create kèm watchdog chống Cloudflare Error 1033, ACK đồng bộ Connect RPC, chốt chặn TTL 180s và đồng bộ WebSocket đa thiết bị."
+      ]
+    }
+  ]
+}

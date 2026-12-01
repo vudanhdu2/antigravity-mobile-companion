@@ -1754,7 +1754,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             }
         };
 
-        // 2. Main Portal WebSocket (wss://aihot.vn/api/member/ws or ws://192.168.100.159:8045/api/member/ws)
+        // 2. Main Portal WebSocket (same-origin /api/member/ws)
         const connectPortalWs = () => {
             if (unmounted || typeof window === 'undefined' || !safeAuthToken) return;
             try {
