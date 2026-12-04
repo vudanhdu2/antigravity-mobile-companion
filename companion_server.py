@@ -24,6 +24,7 @@ import base64
 import contextlib
 import copy
 import datetime
+import gzip
 import hashlib
 import hmac
 import http.server
@@ -109,8 +110,8 @@ CONFIG_FILE = COMPANION_DATA_DIR / "config.json"
 CMD_STATE_DB = COMPANION_DATA_DIR / "cmd_state.db"
 RUNTIME_STATE_FILE = COMPANION_DATA_DIR / "runtime_state.json"
 
-COMPANION_DISPLAY_VERSION = "v2.5.1"
-COMPANION_RUNTIME_VERSION = "2026.12.01-v2.5.1-pythonw-hidden-auto-sync"
+COMPANION_DISPLAY_VERSION = "v2.6.0"
+COMPANION_RUNTIME_VERSION = "2026.12.05-v2.6.0-perf-dual-pwa-delta"
 CMD_TTL_MS = 180_000          # Hard cap: 3 minutes max command age
 CMD_CLAIM_LEASE_MS = 60_000   # Atomic claim lease: 60 seconds
 
@@ -133,14 +134,15 @@ _SSL_CTX.check_hostname = False
 _SSL_CTX.verify_mode = ssl.CERT_NONE
 
 DEFAULT_MODELS = [
-    {"id": "MODEL_PLACEHOLDER_M417", "label": "Gemini 4 Argon (High)", "name": "Gemini 4 Argon", "tier": "High", "tag": "New", "cliModel": "pro", "remainingFraction": 1.0},
-    {"id": "MODEL_PLACEHOLDER_M418", "label": "Gemini 4 Argon (Medium)", "name": "Gemini 4 Argon", "tier": "Medium", "tag": "New", "cliModel": "pro", "remainingFraction": 1.0},
-    {"id": "MODEL_PLACEHOLDER_M419", "label": "Gemini 4 Argon (Low)", "name": "Gemini 4 Argon", "tier": "Low", "tag": "New", "cliModel": "flash", "remainingFraction": 1.0},
-    {"id": "MODEL_PLACEHOLDER_M318", "label": "Gemini 3.8 Flash (High)", "name": "Gemini 3.8 Flash", "tier": "High", "tag": "Fast", "cliModel": "flash", "remainingFraction": 1.0},
-    {"id": "MODEL_PLACEHOLDER_M319", "label": "Gemini 3.8 Flash (Medium)", "name": "Gemini 3.8 Flash", "tier": "Medium", "tag": "Fast", "cliModel": "flash", "remainingFraction": 1.0},
-    {"id": "MODEL_PLACEHOLDER_M320", "label": "Gemini 3.8 Flash (Low)", "name": "Gemini 3.8 Flash", "tier": "Low", "tag": "Fast", "cliModel": "flash_lite", "remainingFraction": 1.0},
-    {"id": "MODEL_PLACEHOLDER_M26", "label": "Claude Opus 4.6 (Thinking)", "name": "Claude Opus 4.6", "tier": "Thinking", "tag": "Opus", "cliModel": "pro", "remainingFraction": 1.0},
-    {"id": "MODEL_PLACEHOLDER_M35", "label": "Claude Sonnet 4.6 (Thinking)", "name": "Claude Sonnet 4.6", "tier": "Thinking", "tag": "Sonnet", "cliModel": "pro", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M421", "label": "Gemini 4 Neon (High)", "name": "Gemini 4 Neon", "tier": "High", "tag": "New", "cliModel": "pro", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M422", "label": "Gemini 4 Neon (Medium)", "name": "Gemini 4 Neon", "tier": "Medium", "tag": "New", "cliModel": "pro", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M423", "label": "Gemini 4 Neon (Low)", "name": "Gemini 4 Neon", "tier": "Low", "tag": "New", "cliModel": "flash", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M417", "label": "Gemini 4 Hydrogen (High)", "name": "Gemini 4 Hydrogen", "tier": "High", "tag": "New", "cliModel": "pro", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M418", "label": "Gemini 4 Hydrogen (Medium)", "name": "Gemini 4 Hydrogen", "tier": "Medium", "tag": "New", "cliModel": "pro", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M419", "label": "Gemini 4 Hydrogen (Low)", "name": "Gemini 4 Hydrogen", "tier": "Low", "tag": "Fast", "cliModel": "flash", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M420", "label": "Gemini 4 Carbon (High)", "name": "Gemini 4 Carbon", "tier": "High", "tag": "Pro", "cliModel": "pro", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M26", "label": "Claude Opus 5.5 (Thinking)", "name": "Claude Opus 5.5", "tier": "Thinking", "tag": "Opus", "cliModel": "pro", "remainingFraction": 1.0},
+    {"id": "MODEL_PLACEHOLDER_M35", "label": "Claude Sonnet 5.5 (Thinking)", "name": "Claude Sonnet 5.5", "tier": "Thinking", "tag": "Sonnet", "cliModel": "pro", "remainingFraction": 1.0},
     {"id": "MODEL_OPENAI_GPT_OSS_120B_MEDIUM", "label": "GPT-OSS 120B (Medium)", "name": "GPT-OSS 120B", "tier": "Medium", "tag": "", "cliModel": "pro", "remainingFraction": 1.0},
 ]
 
@@ -170,6 +172,14 @@ _user_cfg_cache: dict = {"at": 0.0, "cfg": None}
 _projects_cfg_cache: dict = {"at": 0.0, "data": {}}
 _annotations_cache: dict = {"at": 0.0, "data": {}}
 _live_rpc_cache: dict = {"at": 0.0, "summaries": {}, "models": list(DEFAULT_MODELS), "email": "", "tier": ""}
+_summaries_db_cache_lock = threading.Lock()
+_summaries_db_cache: dict = {"sig": None, "rows": [], "by_cid": {}}
+_ag_detail_cache_lock = threading.Lock()
+_ag_detail_cache: dict[str, dict] = {}
+_AG_DETAIL_CACHE_MAX = 64
+_ws_running_cids: dict[str, dict] = {}
+_ws_canceled_cids: dict[str, float] = {}
+_ws_prev_conv_payloads: dict[str, dict] = {}
 
 # Quản lý kết nối WebSocket Realtime (RFC 6455) & Telemetry
 _ws_lock = threading.Lock()
@@ -218,7 +228,7 @@ def append_security_audit(event: str, ip: str, detail: str, level: str = "info")
 # ============================================================================
 
 def ws_send_frame(client: dict, payload: str | bytes, opcode: int = 0x1) -> bool:
-    """Gửi frame WebSocket RFC-6455 từ server xuống trình duyệt/điện thoại (bảo toàn binary ping/close)."""
+    """Gửi frame WebSocket RFC-6455 từ server xuống trình duyệt/điện thoại (bảo toàn binary ping/close + chống treo socket 4G)."""
     data = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload or b"")
     length = len(data)
     header = bytearray([0x80 | (opcode & 0x0F)])
@@ -230,11 +240,33 @@ def ws_send_frame(client: dict, payload: str | bytes, opcode: int = 0x1) -> bool
     else:
         header.append(127)
         header.extend(struct.pack("!Q", length))
+    frame = bytes(header) + data
     try:
         with client["lock"]:
-            client["sock"].sendall(bytes(header) + data)
+            sock = client["sock"]
+            prev_to = None
+            has_to = hasattr(sock, "gettimeout") and hasattr(sock, "settimeout")
+            if has_to:
+                try:
+                    prev_to = sock.gettimeout()
+                    sock.settimeout(2.5)
+                except Exception:
+                    has_to = False
+            try:
+                sock.sendall(frame)
+            finally:
+                if has_to:
+                    try:
+                        sock.settimeout(prev_to)
+                    except Exception:
+                        pass
         return True
     except Exception:
+        try:
+            if hasattr(client.get("sock"), "close"):
+                client["sock"].close()
+        except Exception:
+            pass
         return False
 
 
@@ -295,6 +327,101 @@ def ws_read_frame(sock: socket.socket) -> tuple[int | None, bytes]:
         return opcode, bytes(payload)
     except Exception:
         return None, b""
+
+
+def _build_conversation_delta_payload(prev_detail: dict | None, new_detail: dict) -> dict | None:
+    """Tạo gói WebSocket delta gọn nhẹ khi chỉ có bước mới/đang stream ở cuối hội thoại."""
+    if not isinstance(prev_detail, dict) or not isinstance(new_detail, dict):
+        return None
+    if str(prev_detail.get("id") or "") != str(new_detail.get("id") or ""):
+        return None
+    prev_msgs = prev_detail.get("messages") or []
+    new_msgs = new_detail.get("messages") or []
+    if not prev_msgs or len(new_msgs) < len(prev_msgs):
+        return None
+    # Tìm prefix tin nhắn giống hệt nhau (chỉ cần thay phần đuôi từ diff_from trở đi)
+    diff_from = 0
+    max_common = min(len(prev_msgs), len(new_msgs))
+    while diff_from < max_common and prev_msgs[diff_from] == new_msgs[diff_from]:
+        diff_from += 1
+    # Chỉ dùng delta khi giữ lại được ít nhất 50% tin nhắn cũ và tiết kiệm thực sự
+    if diff_from < 3 or diff_from < (len(new_msgs) // 2):
+        return None
+    meta = {k: v for k, v in new_detail.items() if k != "messages"}
+    return {
+        "type": "conversation_patch",
+        "conversationId": str(new_detail.get("id") or ""),
+        "replaceFromIndex": diff_from,
+        "totalMessages": len(new_msgs),
+        "meta": meta,
+        "messagesDelta": new_msgs[diff_from:],
+    }
+
+
+def _broadcast_conversation_update(cid: str, detail: dict) -> None:
+    """Đẩy cập nhật hội thoại qua WS: client bật delta nhận conversation_patch gọn nhẹ, client cũ nhận full conversation."""
+    prev_detail = _ws_prev_conv_payloads.get(cid)
+    delta_obj = _build_conversation_delta_payload(prev_detail, detail)
+    _ws_prev_conv_payloads[cid] = copy.deepcopy(detail)
+    if len(_ws_prev_conv_payloads) > 48:
+        for old_k in list(_ws_prev_conv_payloads.keys())[:-32]:
+            _ws_prev_conv_payloads.pop(old_k, None)
+
+    full_raw = json.dumps({"type": "conversation", "conversationId": cid, "data": detail}, ensure_ascii=False)
+    delta_raw = json.dumps(delta_obj, ensure_ascii=False) if delta_obj else ""
+    dead = []
+    with _ws_lock:
+        clients = list(_ws_clients)
+    for c in clients:
+        if c.get("cid") and str(c.get("cid")) != cid:
+            continue
+        use_delta = bool(delta_raw and c.get("delta") and c.get("lastSyncedCid") == cid)
+        if not ws_send_frame(c, delta_raw if use_delta else full_raw):
+            dead.append(c)
+        else:
+            c["lastSyncedCid"] = cid
+    if dead:
+        with _ws_lock:
+            for d in dead:
+                if d in _ws_clients:
+                    _ws_clients.remove(d)
+
+
+def _track_turn_completion_and_notify(ov: dict) -> None:
+    """Phát hiện hội thoại chính vừa chuyển Running -> Done (không phải canceled/subagent) để đẩy sự kiện turn_done cho PWA."""
+    now = time.time()
+    for k, ts in list(_ws_canceled_cids.items()):
+        if (now - ts) > 30.0:
+            _ws_canceled_cids.pop(k, None)
+
+    cur_running: dict[str, dict] = {}
+    for p in ov.get("projects") or []:
+        for c in (p.get("conversations") or [])[:25]:
+            cid = str(c.get("id") or "")
+            if cid and c.get("isRunning"):
+                cur_running[cid] = {"title": str(c.get("title") or "Antigravity"), "provider": "antigravity"}
+    for p in ((ov.get("chatgpt") or {}).get("projects") or []):
+        for c in (p.get("conversations") or [])[:25]:
+            cid = str(c.get("id") or "")
+            if cid and c.get("isRunning"):
+                cur_running[cid] = {"title": str(c.get("title") or "ChatGPT PC"), "provider": "chatgpt"}
+
+    finished = [cid for cid in list(_ws_running_cids.keys()) if cid not in cur_running]
+    for cid in finished:
+        info = _ws_running_cids.pop(cid, {})
+        if cid in _ws_canceled_cids:
+            continue
+        if _is_hidden_ai_spawned_trajectory(cid, (_live_rpc_cache.get("summaries") or {}).get(cid)):
+            continue
+        broadcast_ws({
+            "type": "turn_done",
+            "conversationId": cid,
+            "title": info.get("title") or "Phiên AI đã hoàn tất",
+            "provider": info.get("provider") or "antigravity",
+            "ts": int(now * 1000),
+        })
+    for cid, info in cur_running.items():
+        _ws_running_cids[cid] = info
 
 
 def broadcast_ws(msg_obj: dict, target_cid: str | None = None) -> None:
@@ -359,6 +486,7 @@ def trigger_immediate_ws_sync(force_cid: str | None = None) -> None:
         if fp != _last_ov_fingerprint[0]:
             _last_ov_fingerprint[0] = fp
             broadcast_ws({"type": "overview", "data": ov})
+            _track_turn_completion_and_notify(ov)
         target_cids = set(sub_cids)
         if force_cid:
             target_cids.add(force_cid)
@@ -369,7 +497,7 @@ def trigger_immediate_ws_sync(force_cid: str | None = None) -> None:
             cfp = compute_conv_fingerprint(detail)
             if _last_conv_fingerprints.get(str(cid)) != cfp or str(cid) == force_cid:
                 _last_conv_fingerprints[str(cid)] = cfp
-                broadcast_ws({"type": "conversation", "conversationId": str(cid), "data": detail}, target_cid=str(cid))
+                _broadcast_conversation_update(str(cid), detail)
     except Exception:
         pass
 
@@ -389,6 +517,7 @@ def _realtime_ws_watcher_loop() -> None:
             if fp != _last_ov_fingerprint[0]:
                 _last_ov_fingerprint[0] = fp
                 broadcast_ws({"type": "overview", "data": ov})
+                _track_turn_completion_and_notify(ov)
 
             # Đồng bộ các hội thoại đang mở trên màn hình hoặc đang chạy (Running) trên cả Antigravity & ChatGPT PC
             for p in ov.get("projects", []):
@@ -409,7 +538,7 @@ def _realtime_ws_watcher_loop() -> None:
                 cfp = compute_conv_fingerprint(detail)
                 if _last_conv_fingerprints.get(cid) != cfp:
                     _last_conv_fingerprints[cid] = cfp
-                    broadcast_ws({"type": "conversation", "conversationId": cid, "data": detail}, target_cid=cid)
+                    _broadcast_conversation_update(cid, detail)
         except Exception:
             continue
 
@@ -1193,56 +1322,86 @@ def load_projects_config() -> dict[str, dict]:
     return out
 
 
+def _file_stat_sig(p: Path) -> tuple[int, int]:
+    try:
+        st = p.stat()
+        return (int(getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9))), int(st.st_size))
+    except OSError:
+        return (0, 0)
+
+
+def _load_summaries_rows_cached() -> tuple[list[tuple], dict[str, tuple]]:
+    """Đọc conversation_summaries.db với cache (db + wal mtime/size) & đóng handle chuẩn (chống bão WAL checkpoint)."""
+    if not SUMMARIES_DB.exists():
+        return [], {}
+    wal_p = Path(str(SUMMARIES_DB) + "-wal")
+    sig = (_file_stat_sig(SUMMARIES_DB), _file_stat_sig(wal_p))
+    with _summaries_db_cache_lock:
+        if _summaries_db_cache.get("sig") == sig and _summaries_db_cache.get("rows") is not None:
+            return _summaries_db_cache["rows"], _summaries_db_cache["by_cid"]
+    rows: list[tuple] = []
+    try:
+        with contextlib.closing(
+            sqlite3.connect(SUMMARIES_DB.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)
+        ) as con:
+            rows = con.execute(
+                """
+                SELECT conversation_id, title, preview, step_count, last_modified_time,
+                       workspace_uris, status, project_id, not_fully_idle
+                FROM conversation_summaries
+                WHERE nesting_depth = 0 AND killed = 0
+                ORDER BY last_modified_time DESC
+                """
+            ).fetchall()
+    except Exception:
+        with _summaries_db_cache_lock:
+            return _summaries_db_cache.get("rows") or [], _summaries_db_cache.get("by_cid") or {}
+    by_cid = {str(r[0]): r for r in rows if r and r[0]}
+    with _summaries_db_cache_lock:
+        _summaries_db_cache["sig"] = sig
+        _summaries_db_cache["rows"] = rows
+        _summaries_db_cache["by_cid"] = by_cid
+    return rows, by_cid
+
+
 def get_primary_project_info(proj_cfg: dict[str, dict] | None = None) -> dict:
     """Xác định project chính (primary_pid & folderUri) của máy người dùng hiện tại, không hardcode UUID của máy tác giả."""
     cfg_map = proj_cfg if isinstance(proj_cfg, dict) else load_projects_config()
-    author_default = "e3009192-6136-4652-a8f6-1f1238312ad6"
-    if author_default in cfg_map and cfg_map[author_default].get("folderUri"):
-        return cfg_map[author_default]
 
     synthesized_from_db: dict | None = None
     # Ưu tiên project có trong cfg_map trùng với phiên làm việc gần nhất trong conversation_summaries.db
-    if SUMMARIES_DB.exists():
-        try:
-            with sqlite3.connect(SUMMARIES_DB.resolve().as_uri() + "?mode=ro", uri=True, timeout=2) as con:
-                recent_rows = con.execute(
-                    """
-                    SELECT project_id, workspace_uris
-                    FROM conversation_summaries
-                    WHERE nesting_depth = 0 AND killed = 0
-                    ORDER BY last_modified_time DESC
-                    LIMIT 25
-                    """
-                ).fetchall()
-            for r_pid, r_uris_str in recent_rows:
-                clean_pid = str(r_pid or "").strip()
-                if clean_pid and clean_pid not in ("outside-of-project", "default-cli-project") and clean_pid in cfg_map:
-                    return cfg_map[clean_pid]
-                try:
-                    uris = json.loads(r_uris_str or "[]")
-                except Exception:
-                    uris = []
-                if uris and isinstance(uris[0], str) and uris[0].strip():
-                    u0 = uris[0].strip()
-                    p0 = uri_to_path(u0)
-                    for cand in cfg_map.values():
-                        if cand.get("id") in ("default-cli-project", "outside-of-project"):
-                            continue
-                        if (cand.get("folderUri") and cand["folderUri"].rstrip("/") == u0.rstrip("/")) or (
-                            cand.get("folderPath") and p0 and Path(cand["folderPath"]) == Path(p0)
-                        ):
-                            return cand
-                    if synthesized_from_db is None:
-                        folder_name = Path(p0).name if p0 else "Workspace"
-                        synthesized_id = clean_pid if (clean_pid and clean_pid != "outside-of-project") else f"ws-{folder_name.lower()}"
-                        synthesized_from_db = {
-                            "id": synthesized_id,
-                            "name": folder_name or "Workspace",
-                            "folderUri": u0,
-                            "folderPath": p0 or str(HOME),
-                        }
-        except Exception:
-            pass
+    try:
+        cached_rows, _ = _load_summaries_rows_cached()
+        recent_rows = [(r[7], r[5]) for r in cached_rows[:25]]
+        for r_pid, r_uris_str in recent_rows:
+            clean_pid = str(r_pid or "").strip()
+            if clean_pid and clean_pid not in ("outside-of-project", "default-cli-project") and clean_pid in cfg_map:
+                return cfg_map[clean_pid]
+            try:
+                uris = json.loads(r_uris_str or "[]")
+            except Exception:
+                uris = []
+            if uris and isinstance(uris[0], str) and uris[0].strip():
+                u0 = uris[0].strip()
+                p0 = uri_to_path(u0)
+                for cand in cfg_map.values():
+                    if cand.get("id") in ("default-cli-project", "outside-of-project"):
+                        continue
+                    if (cand.get("folderUri") and cand["folderUri"].rstrip("/") == u0.rstrip("/")) or (
+                        cand.get("folderPath") and p0 and Path(cand["folderPath"]) == Path(p0)
+                    ):
+                        return cand
+                if synthesized_from_db is None:
+                    folder_name = Path(p0).name if p0 else "Workspace"
+                    synthesized_id = clean_pid if (clean_pid and clean_pid != "outside-of-project") else f"ws-{folder_name.lower()}"
+                    synthesized_from_db = {
+                        "id": synthesized_id,
+                        "name": folder_name or "Workspace",
+                        "folderUri": u0,
+                        "folderPath": p0 or str(HOME),
+                    }
+    except Exception:
+        pass
 
     for pid, info in cfg_map.items():
         if pid not in ("default-cli-project", "outside-of-project") and info.get("folderUri"):
@@ -1371,7 +1530,16 @@ def _refresh_live_rpc_state(instances: list[LocalAgInstance]) -> None:
                                 "remainingFraction": float(((c.get("quotaInfo") or {}).get("remainingFraction")) or 1.0),
                             })
                     if parsed_m:
-                        parsed_m.sort(key=lambda x: (0 if "Argon (High)" in x["label"] else 1, x["label"]))
+                        def _model_rank(item: dict) -> tuple[int, str]:
+                            lbl_l = str(item.get("label") or "").lower()
+                            for rank, kw in enumerate((
+                                "neon (high)", "neon (medium)", "hydrogen (high)", "hydrogen (medium)",
+                                "carbon (high)", "argon (high)", "claude opus 5.5", "claude sonnet 5.5",
+                            )):
+                                if kw in lbl_l:
+                                    return (rank, lbl_l)
+                            return (50, lbl_l)
+                        parsed_m.sort(key=_model_rank)
                         models_list = parsed_m
                         _live_rpc_cache["models_at"] = now
             except Exception:
@@ -1388,7 +1556,7 @@ def _refresh_live_rpc_state(instances: list[LocalAgInstance]) -> None:
 # 5B. CHATGPT PC (CODEX DESKTOP) DUAL-ENGINE REALTIME SYNC & PROMPT DISPATCH
 # ============================================================================
 
-CODEX_DIR = Path(os.environ.get("AG_CODEX_DIR") or (Path(r"C:\Users\vuuyd\.codex") if Path(r"C:\Users\vuuyd\.codex").is_dir() else (HOME / ".codex")))
+CODEX_DIR = Path(os.environ.get("AG_CODEX_DIR") or (HOME / ".codex"))
 CODEX_GLOBAL_STATE_FILE = CODEX_DIR / ".codex-global-state.json"
 CODEX_CATALOG_DB = CODEX_DIR / "sqlite" / "codex.db"
 CODEX_CATALOG_DEV_DB = CODEX_DIR / "sqlite" / "codex-dev.db"
@@ -4294,7 +4462,6 @@ def build_local_overview(cfg: dict) -> dict:
     preferred_order: list[str] = []
     for cand_pid in [
         primary_pid,
-        "e3009192-6136-4652-a8f6-1f1238312ad6",
         "default-cli-project",
         *list(proj_cfg.keys()),
     ]:
@@ -4315,21 +4482,7 @@ def build_local_overview(cfg: dict) -> dict:
     pinned_items: list[dict] = []
     seen_cids: set[str] = set()
 
-    rows = []
-    if SUMMARIES_DB.exists():
-        try:
-            with sqlite3.connect(SUMMARIES_DB.resolve().as_uri() + "?mode=ro", uri=True, timeout=3) as con:
-                rows = con.execute(
-                    """
-                    SELECT conversation_id, title, preview, step_count, last_modified_time,
-                           workspace_uris, status, project_id, not_fully_idle
-                    FROM conversation_summaries
-                    WHERE nesting_depth = 0 AND killed = 0
-                    ORDER BY last_modified_time DESC
-                    """
-                ).fetchall()
-        except Exception:
-            rows = []
+    rows, _ = _load_summaries_rows_cached()
 
     for cid, title, preview, step_count, last_mod_str, ws_uris_str, status, project_id, not_fully_idle in rows:
         seen_cids.add(cid)
@@ -4556,6 +4709,36 @@ def read_local_conversation_detail(cid: str, cfg: dict, limit_steps: int = 180) 
     t_full_jsonl = BRAIN_DIR / cid / ".system_generated" / "logs" / "transcript_full.jsonl"
     source_jsonl = t_full_jsonl if t_full_jsonl.exists() else t_jsonl
     db_path = CONV_DIR / f"{cid}.db"
+    live_s_pre = (_live_rpc_cache.get("summaries") or {}).get(cid) or {}
+    opt_pre = _optimistic_convs.get(cid)
+    opt_pre_ts = float(opt_pre.get("createdAt") or 0) if isinstance(opt_pre, dict) else 0.0
+    is_pinned_pre = (
+        bool(pinned_map[cid])
+        if cid in pinned_map
+        else (bool(_pinned_overrides[cid]) if cid in _pinned_overrides else bool((ann_map.get(cid) or {}).get("pinned", False)))
+    )
+    _, by_cid_pre = _load_summaries_rows_cached()
+    sum_row_pre = by_cid_pre.get(cid)
+    detail_cache_key = (
+        cid,
+        int(limit_steps),
+        _file_stat_sig(source_jsonl),
+        _file_stat_sig(db_path),
+        str(live_s_pre.get("status") or ""),
+        str(live_s_pre.get("summary") or ""),
+        is_pinned_pre,
+        opt_pre_ts,
+        bool(saved_custom),
+        (sum_row_pre[1], sum_row_pre[6], sum_row_pre[7], sum_row_pre[8]) if sum_row_pre else None,
+    )
+    if not saved_custom and (not opt_pre_ts or (time.time() - opt_pre_ts) >= 45.0):
+        with _ag_detail_cache_lock:
+            cached_ent = _ag_detail_cache.get(cid)
+            if cached_ent and cached_ent.get("sig") == detail_cache_key:
+                # Nếu file vừa ghi < 8s trước thì không trả cache cũ lâu hơn 0.4s để trạng thái isRunning hạ đúng lúc
+                src_mtime_s = detail_cache_key[2][0] / 1e9 if detail_cache_key[2][0] else 0.0
+                if (time.time() - src_mtime_s) >= 9.0 or (time.time() - float(cached_ent.get("at") or 0)) < 0.4:
+                    return copy.deepcopy(cached_ent["data"])
     messages: list[dict] = []
     any_running_step = False
     plan_text = ""
@@ -4677,7 +4860,9 @@ def read_local_conversation_detail(cid: str, cfg: dict, limit_steps: int = 180) 
 
     if not messages and db_path.exists():
         try:
-            with sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3) as con:
+            with contextlib.closing(
+                sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)
+            ) as con:
                 cols = {r[1] for r in con.execute("PRAGMA table_info(steps)").fetchall()}
                 st_col = "step_status" if "step_status" in cols else "status"
                 max_row = con.execute("SELECT MAX(idx) FROM steps").fetchone()
@@ -4770,21 +4955,12 @@ def read_local_conversation_detail(cid: str, cfg: dict, limit_steps: int = 180) 
     proj_id = str(saved_custom.get("projectId") or primary_pid)
     status_db = str(live_s.get("status") or "")
     not_idle_db = 0
-    if SUMMARIES_DB.exists():
-        try:
-            with sqlite3.connect(SUMMARIES_DB.resolve().as_uri() + "?mode=ro", uri=True, timeout=2) as con:
-                row = con.execute(
-                    "SELECT title, project_id, status, not_fully_idle FROM conversation_summaries WHERE conversation_id = ?",
-                    (cid,),
-                ).fetchone()
-                if row:
-                    title = title or str(row[0] or "")
-                    if row[1] and str(row[1]).strip() and str(row[1]).strip() != "outside-of-project":
-                        proj_id = str(row[1]).strip()
-                    status_db = status_db or str(row[2] or "")
-                    not_idle_db = int(row[3] or 0)
-        except Exception:
-            pass
+    if sum_row_pre:
+        title = title or str(sum_row_pre[1] or "")
+        if sum_row_pre[7] and str(sum_row_pre[7]).strip() and str(sum_row_pre[7]).strip() != "outside-of-project":
+            proj_id = str(sum_row_pre[7]).strip()
+        status_db = status_db or str(sum_row_pre[6] or "")
+        not_idle_db = int(sum_row_pre[8] or 0)
 
     if not proj_id or proj_id == "outside-of-project":
         proj_id = primary_pid
@@ -4830,7 +5006,7 @@ def read_local_conversation_detail(cid: str, cfg: dict, limit_steps: int = 180) 
         else (bool(_pinned_overrides[cid]) if cid in _pinned_overrides else bool((ann_map.get(cid) or {}).get("pinned", False)))
     )
 
-    return {
+    result_obj = {
         "id": cid,
         "title": title or f"Conversation {cid[:8]}",
         "projectId": proj_id,
@@ -4843,6 +5019,13 @@ def read_local_conversation_detail(cid: str, cfg: dict, limit_steps: int = 180) 
         "progressText": progress_text,
         "messages": messages,
     }
+    if not saved_custom:
+        with _ag_detail_cache_lock:
+            _ag_detail_cache[cid] = {"sig": detail_cache_key, "at": time.time(), "data": copy.deepcopy(result_obj)}
+            if len(_ag_detail_cache) > _AG_DETAIL_CACHE_MAX:
+                oldest_cid = min(_ag_detail_cache.items(), key=lambda kv: float(kv[1].get("at") or 0))[0]
+                _ag_detail_cache.pop(oldest_cid, None)
+    return result_obj
 
 
 def save_and_prepare_media(
@@ -5547,7 +5730,7 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
-    server_version = "AntigravityCompanionSelfHost/2.2"
+    server_version = f"AntigravityCompanionSelfHost/{COMPANION_DISPLAY_VERSION.lstrip('v')}"
 
     def log_message(self, fmt: str, *args) -> None:
         return
@@ -5577,15 +5760,43 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, HEAD, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Companion-Pin, X-Companion-Session")
 
-    def _send_json(self, obj: dict, status: int = 200) -> None:
-        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    def _accepts_gzip(self) -> bool:
+        ae = str(self.headers.get("Accept-Encoding") or "").lower()
+        return "gzip" in ae
+
+    def _send_bytes(
+        self,
+        raw: bytes,
+        content_type: str,
+        status: int = 200,
+        cache_control: str = "no-store",
+        extra_headers: dict[str, str] | None = None,
+        allow_gzip: bool = True,
+    ) -> None:
+        body = raw
+        use_gzip = False
+        if allow_gzip and len(raw) >= 1024 and self._accepts_gzip():
+            ct_low = content_type.lower()
+            if any(k in ct_low for k in ("text/", "application/json", "application/javascript", "image/svg+xml", "application/manifest+json")):
+                body = gzip.compress(raw, compresslevel=5)
+                use_gzip = True
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Content-Type", content_type)
+        if cache_control:
+            self.send_header("Cache-Control", cache_control)
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        for hk, hv in (extra_headers or {}).items():
+            self.send_header(hk, hv)
+        self.send_header("Content-Length", str(len(body)))
         self._send_security_headers()
         self.end_headers()
-        self.wfile.write(raw)
+        self.wfile.write(body)
+
+    def _send_json(self, obj: dict, status: int = 200) -> None:
+        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(raw, "application/json; charset=utf-8", status=status, cache_control="no-store")
 
     def _check_rate_limit(self, client_ip: str) -> tuple[bool, int]:
         now = time.time()
@@ -5720,11 +5931,14 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
 
         qs = urllib.parse.parse_qs(parsed.query)
         initial_cid = (qs.get("cid") or [None])[0]
+        want_delta = (qs.get("delta") or ["0"])[0] in ("1", "true", "yes")
         client_ip, via = self._client_ip_and_via()
         client = {
             "sock": self.request,
             "lock": threading.Lock(),
             "cid": initial_cid,
+            "delta": want_delta,
+            "lastSyncedCid": None,
             "ip": client_ip,
             "via": via,
         }
@@ -5741,6 +5955,7 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
                     client,
                     json.dumps({"type": "conversation", "conversationId": str(initial_cid), "data": detail}, ensure_ascii=False),
                 )
+                client["lastSyncedCid"] = str(initial_cid)
 
             while True:
                 opcode, payload = ws_read_frame(self.request)
@@ -5760,9 +5975,14 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
                     mtype = msg.get("type")
                     if mtype == "ping":
                         ws_send_frame(client, json.dumps({"type": "pong", "ts": int(time.time() * 1000)}))
+                    elif mtype == "hello":
+                        caps = msg.get("capabilities") if isinstance(msg.get("capabilities"), list) else []
+                        if "delta" in caps:
+                            client["delta"] = True
                     elif mtype == "subscribe":
                         sub_cid = msg.get("conversationId") or None
                         client["cid"] = sub_cid
+                        client["lastSyncedCid"] = None
                         if sub_cid:
                             _viewed_overrides[str(sub_cid)] = time.time()
                             detail = read_local_conversation_detail(str(sub_cid), APP_CONFIG)
@@ -5770,6 +5990,7 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
                                 client,
                                 json.dumps({"type": "conversation", "conversationId": str(sub_cid), "data": detail}, ensure_ascii=False),
                             )
+                            client["lastSyncedCid"] = str(sub_cid)
                     elif mtype == "refresh":
                         ov = build_local_overview(APP_CONFIG)
                         ws_send_frame(client, json.dumps({"type": "overview", "data": ov}, ensure_ascii=False))
@@ -5813,7 +6034,7 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
             self._handle_websocket_upgrade(parsed)
             return
 
-        # Phục vụ giao diện Web Antigravity + Font Google Sans + Icon 3D
+        # Phục vụ giao diện Web Antigravity + Font Google Sans + CSS Offline + PWA + Icon 3D
         if path in ("/", "/index.html") or not path.startswith("/api/"):
             rel = path.lstrip("/") or "index.html"
             target = (WEB_DIR / rel).resolve()
@@ -5821,13 +6042,28 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
                 target = WEB_DIR / "index.html"
             if target.is_file():
                 raw = target.read_bytes()
-                mime = mimetypes.guess_type(target.name)[0] or "text/html; charset=utf-8"
-                self.send_response(200)
-                self.send_header("Content-Type", mime)
-                self.send_header("Content-Length", str(len(raw)))
-                self._send_security_headers()
-                self.end_headers()
-                self.wfile.write(raw)
+                suf = target.suffix.lower()
+                if suf == ".webmanifest":
+                    mime = "application/manifest+json; charset=utf-8"
+                elif suf == ".js":
+                    mime = "application/javascript; charset=utf-8"
+                elif suf == ".css":
+                    mime = "text/css; charset=utf-8"
+                elif suf == ".html":
+                    mime = "text/html; charset=utf-8"
+                else:
+                    mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                extra_h: dict[str, str] = {}
+                if target.name == "sw.js":
+                    extra_h["Service-Worker-Allowed"] = "/"
+                    cache_ctl = "no-cache"
+                elif suf in (".woff2", ".png", ".jpg", ".jpeg", ".webp", ".ico"):
+                    cache_ctl = "public, max-age=86400"
+                elif suf in (".css", ".webmanifest"):
+                    cache_ctl = "public, max-age=300"
+                else:
+                    cache_ctl = "no-cache"
+                self._send_bytes(raw, mime, status=200, cache_control=cache_ctl, extra_headers=extra_h)
                 return
             self._send_json({"ok": False, "error": "Không tìm thấy web/index.html"}, 404)
             return
@@ -5947,15 +6183,58 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
                 append_security_audit("MEDIA_PATH_BLOCKED", client_ip, f"Chặn truy cập đường dẫn ngoài vùng cho phép: {raw_p[:80]}", "danger")
                 self._send_json({"ok": False, "error": "Forbidden: Chỉ cho phép đọc file media đính kèm trong vùng an toàn của Antigravity."}, 403)
                 return
-            data = fpath.read_bytes()
+            st_m = fpath.stat()
+            file_size = int(st_m.st_size)
+            if file_size > 200 * 1024 * 1024:
+                self._send_json({"ok": False, "error": "File media vượt quá giới hạn phát trực tuyến 200MB."}, 413)
+                return
             mime = mimetypes.guess_type(fpath.name)[0] or "application/octet-stream"
-            self.send_response(200)
+            etag = f'W/"{int(st_m.st_mtime)}-{file_size}"'
+            range_hdr = str(self.headers.get("Range") or "").strip()
+            start = 0
+            end = max(0, file_size - 1)
+            status_code = 200
+            if range_hdr.startswith("bytes=") and file_size > 0:
+                spec = range_hdr[6:].split(",", 1)[0].strip()
+                m_rng = re.match(r"^(\d*)-(\d*)$", spec)
+                if m_rng:
+                    s_str, e_str = m_rng.group(1), m_rng.group(2)
+                    if s_str and e_str:
+                        start, end = int(s_str), min(int(e_str), file_size - 1)
+                    elif s_str:
+                        start, end = int(s_str), file_size - 1
+                    elif e_str:
+                        suffix_len = int(e_str)
+                        start, end = max(0, file_size - suffix_len), file_size - 1
+                    if start >= file_size or start > end:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{file_size}")
+                        self._send_security_headers()
+                        self.end_headers()
+                        return
+                    status_code = 206
+            content_len = (end - start + 1) if file_size > 0 else 0
+            self.send_response(status_code)
             self.send_header("Content-Type", mime)
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, max-age=3600")
+            if status_code == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+            self.send_header("Content-Length", str(content_len))
             self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; sandbox")
             self._send_security_headers()
             self.end_headers()
-            self.wfile.write(data)
+            if content_len > 0:
+                with fpath.open("rb") as mf:
+                    mf.seek(start)
+                    rem = content_len
+                    while rem > 0:
+                        chunk = mf.read(min(65536, rem))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        rem -= len(chunk)
             return
 
         self._send_json({"ok": False, "error": "Not found"}, 404)
@@ -6081,6 +6360,8 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/ag-companion/cancel_cmd":
             cmd_id = str(body.get("cmdId") or body.get("commandId") or "").strip()
             cid = str(body.get("conversationId") or "").strip()
+            if cid:
+                _ws_canceled_cids[cid] = time.time()
             res_cancel = _cancel_pending_cmd_by_id(cmd_id, cid)
             if cid:
                 for inst in discover_local_antigravity_instances():
@@ -6094,6 +6375,8 @@ class CompanionRequestHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/ag-companion/cancel":
             cid = str(body.get("conversationId") or "").strip()
             cmd_id = str(body.get("cmdId") or body.get("commandId") or "").strip()
+            if cid:
+                _ws_canceled_cids[cid] = time.time()
             if cmd_id:
                 _cancel_pending_cmd_by_id(cmd_id, cid)
             instances = discover_local_antigravity_instances()

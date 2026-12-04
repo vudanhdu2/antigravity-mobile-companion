@@ -3,9 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e1f1c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Antigravity" />
   <title>Google Antigravity</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/menu_9_admin_shield.png" />
   <link rel="stylesheet" href="/fonts/antigravity-fonts.css" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/app.css" />
   <style>
     :root {
       --font-sans: 'Google Sans', 'Google Sans Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
@@ -163,6 +169,41 @@
         </div>
       </div>
 
+      <!-- Dual-Engine Switcher: Antigravity IDE <-> ChatGPT PC (Codex Desktop) -->
+      <div class="px-3 pb-2 space-y-1.5">
+        <div id="desktopEngineSwitcher" class="grid grid-cols-2 gap-1 p-1 rounded-[10px] bg-[#e8e8e5] border border-[#dfdfd8]">
+          <button
+            type="button"
+            id="btnEngineAgDesktop"
+            onclick="switchActiveEngine('antigravity')"
+            class="px-2 py-1 rounded-[7px] text-xs font-semibold transition-all cursor-pointer bg-white text-[#1f1f1f] shadow-xs"
+          >
+            Antigravity
+          </button>
+          <button
+            type="button"
+            id="btnEngineCgDesktop"
+            onclick="switchActiveEngine('chatgpt')"
+            class="px-2 py-1 rounded-[7px] text-xs font-medium transition-all cursor-pointer text-[#5f6368] hover:text-[#1f1f1f]"
+          >
+            ChatGPT PC
+          </button>
+        </div>
+        <div id="desktopQuotaBar" class="hidden px-2.5 py-2 rounded-[9px] bg-white border border-[#e2e2df] space-y-1.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#5f6368] font-medium">Hạn mức tuần</span>
+            <span id="desktopQuotaWeeklyVal" class="font-semibold text-[#1f1f1f] tabular-nums">--%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[#ececea] overflow-hidden">
+            <div id="desktopQuotaWeeklyFill" class="h-full rounded-full bg-[#188038] transition-all" style="width: 100%"></div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-xs text-[#6e6e6e]">
+            <span>5 giờ: <strong id="desktopQuota5hVal" class="text-[#1f1f1f] tabular-nums">--%</strong></span>
+            <span id="desktopQuotaResetVal" class="truncate tabular-nums"></span>
+          </div>
+        </div>
+      </div>
+
       <!-- Primary Navigation: + New Conversation | Conversation History | Customizations -->
       <div class="px-3 space-y-0.5">
         <button
@@ -206,7 +247,7 @@
       </div>
 
       <!-- Scrollable Pinned Conversations & Projects Tree -->
-      <div class="flex-1 overflow-y-auto px-3 py-3 space-y-4 no-scrollbar">
+      <div id="sidebarScrollArea" class="flex-1 overflow-y-auto px-3 py-3 space-y-4 no-scrollbar">
         <!-- Pinned Conversations -->
         <div id="pinnedSectionWrap" class="hidden">
           <div class="px-1.5 mb-1 text-[12px] text-[#787878] font-normal">
@@ -260,7 +301,7 @@
         >
           <div class="flex items-center gap-2 min-w-0">
             <span id="hostStatusDot" class="w-2 h-2 rounded-full bg-[#2e7d32] shrink-0"></span>
-            <span id="hostNameLabel" class="text-[12.5px] font-medium text-[#1f1f1f] truncate">vudanhdu-cosmic-spark</span>
+            <span id="hostNameLabel" class="text-[12.5px] font-medium text-[#1f1f1f] truncate">Local Workstation</span>
           </div>
           <svg class="w-3.5 h-3.5 text-[#6e6e6e] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="m6 9 6 6 6-6"/>
@@ -309,7 +350,7 @@
       <!-- MOBILE TOP HEADER BAR (52px - Chuẩn antigravity.google.com Mobile) -->
       <!-- ================================================================= -->
       <div class="flex md:hidden h-[52px] px-3 items-center justify-between shrink-0 bg-[#1e1f1c] border-b border-white/[0.06] relative">
-        <!-- Trạng thái Mobile Home (!activeConversationId): [A] [🟢 vudanhdu-cosmic-spark ⌄] ... [🔍] [⚙] [↻] [💬!] [Avatar] -->
+        <!-- Trạng thái Mobile Home (!activeConversationId): [A] [🟢 Local Workstation ⌄] ... [🔍] [⚙] [↻] [💬!] [Avatar] -->
         <div id="mobileHomeHeaderBar" class="flex items-center justify-between w-full gap-1.5">
           <div class="flex items-center gap-2 min-w-0">
             <!-- 4-color Antigravity Ribbon Logo -->
@@ -334,7 +375,7 @@
               class="px-2.5 py-1.5 rounded-xl bg-[#282926] border border-[#3a3b38] flex items-center gap-1.5 min-w-0 max-w-[162px] cursor-pointer"
             >
               <span id="mobileHostStatusDot" class="w-2 h-2 rounded-full bg-[#34a853] shrink-0"></span>
-              <span id="mobileHostNameLabel" class="text-[13px] font-medium text-[#e3e3e3] truncate">vudanhdu-cosmic-spark</span>
+              <span id="mobileHostNameLabel" class="text-[13px] font-medium text-[#e3e3e3] truncate">Local Workstation</span>
               <svg class="w-3.5 h-3.5 text-[#9aa0a6] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
             </button>
           </div>
@@ -512,8 +553,43 @@
             </div>
           </div>
 
-          <!-- Danh sách cuộn: Customizations + Pinned Conversations + Projects -->
-          <div class="flex-1 overflow-y-auto px-3 py-2 space-y-3 no-scrollbar">
+          <!-- Danh sách cuộn: Dual-Engine + Quota + Customizations + Pinned Conversations + Projects -->
+          <div id="mobileHomeScrollArea" class="flex-1 overflow-y-auto px-3 py-2 space-y-3 no-scrollbar">
+            <!-- Mobile Dual-Engine Switcher (Antigravity <-> ChatGPT PC) -->
+            <div class="space-y-2">
+              <div id="mobileEngineSwitcher" class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#252624] border border-[#363734]">
+                <button
+                  type="button"
+                  id="btnEngineAgMobile"
+                  onclick="switchActiveEngine('antigravity')"
+                  class="px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-all cursor-pointer bg-[#333531] text-white"
+                >
+                  Antigravity
+                </button>
+                <button
+                  type="button"
+                  id="btnEngineCgMobile"
+                  onclick="switchActiveEngine('chatgpt')"
+                  class="px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all cursor-pointer text-[#9aa0a6] hover:text-white"
+                >
+                  ChatGPT PC
+                </button>
+              </div>
+              <div id="mobileQuotaBar" class="hidden px-3 py-2.5 rounded-xl bg-[#252624] border border-[#363734] space-y-1.5 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[#9aa0a6]">Hạn mức hằng tuần</span>
+                  <span id="mobileQuotaWeeklyVal" class="font-semibold text-[#e3e3e3] tabular-nums">--%</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-[#333531] overflow-hidden">
+                  <div id="mobileQuotaWeeklyFill" class="h-full rounded-full bg-[#81c995] transition-all" style="width: 100%"></div>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-xs text-[#9aa0a6]">
+                  <span>5 giờ: <strong id="mobileQuota5hVal" class="text-[#e3e3e3] tabular-nums">--%</strong></span>
+                  <span id="mobileQuotaResetVal" class="truncate tabular-nums"></span>
+                </div>
+              </div>
+            </div>
+
             <!-- Hàng Customizations chuẩn ảnh chụp antigravity.google.com -->
             <button
               type="button"
@@ -695,7 +771,7 @@
                 onclick="toggleModelSelector(event)"
                 class="flex items-center gap-1.5 py-1 px-2 rounded-lg md:rounded-md hover:bg-white/[0.06] md:hover:bg-black/[0.04] transition-colors truncate cursor-pointer"
               >
-                <span id="selectedModelNameLabel" class="text-[13.5px] md:text-[12.5px] text-[#c4c7c5] md:text-[#3c3c3c] font-normal truncate">Gemini 4 Argon</span>
+                <span id="selectedModelNameLabel" class="text-[13.5px] md:text-[12.5px] text-[#c4c7c5] md:text-[#3c3c3c] font-normal truncate">Gemini 4 Neon</span>
                 <span id="selectedModelTierLabel" class="text-[13.5px] md:text-[12.5px] text-[#8e918f] md:text-[#8e8e8e] font-normal shrink-0">High</span>
                 <!-- Mobile chevron up (^), Desktop chevron down (⌄) -->
                 <svg class="w-3.5 h-3.5 text-[#8e918f] shrink-0 md:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg>
@@ -885,7 +961,7 @@
       <div class="flex items-center justify-between border-b border-[#ececea] pb-2.5 shrink-0">
         <div class="flex items-center gap-2">
           <svg class="w-4 h-4 text-[#5f6368]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
-          <h3 class="text-[14.5px] font-semibold">Customizations (<span id="custHostLabel">vudanhdu-cosmic-spark</span>)</h3>
+          <h3 class="text-[14.5px] font-semibold">Customizations (<span id="custHostLabel">Local Workstation</span>)</h3>
         </div>
         <button type="button" onclick="closeCustomizationsModal()" class="text-[#787878] hover:text-[#1f1f1f] cursor-pointer">✕</button>
       </div>
@@ -975,6 +1051,15 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="p-2.5 rounded-xl bg-white border border-[#dfdfd8] flex items-center justify-between gap-2 sm:col-span-2">
+            <div>
+              <div class="text-xs font-semibold text-[#1f1f1f]">Thông báo PWA khi AI xong lượt chạy</div>
+              <div id="pwaNotifStatusText" class="text-xs text-[#6e6e6e]">Báo rung khi tab nền hoàn tất (không bắn nhầm khi hủy hoặc subagent phụ)</div>
+            </div>
+            <button id="btnTogglePwaNotif" type="button" onclick="togglePwaNotifications()" class="px-3 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#d2e3fc] text-[#1967d2] text-xs font-semibold shrink-0 cursor-pointer">
+              Bật thông báo
+            </button>
+          </div>
           <div class="p-2.5 rounded-xl bg-white border border-[#dfdfd8] flex items-center justify-between gap-2">
             <div>
               <div class="text-xs font-semibold text-[#1f1f1f]">Đổi Mã PIN Mới &amp; Thu Hồi Phiên</div>
@@ -1029,12 +1114,18 @@
 
     let sessionToken = localStorage.getItem('ag_companion_session_token') || '';
     let savedPin = localStorage.getItem('ag_companion_pin') || '';
-    let overviewData = { host: { name: 'vudanhdu-cosmic-spark', instances: [] }, models: [], pinnedConversations: [], projects: [] };
+    let activeEngine = localStorage.getItem('ag_companion_engine') === 'chatgpt' ? 'chatgpt' : 'antigravity';
+    let overviewData = { host: { name: 'Local Workstation', instances: [] }, models: [], pinnedConversations: [], projects: [], chatgpt: { models: [], pinnedConversations: [], projects: [], quota: {} } };
     let activeConversationId = null;
     let activeConversation = null;
-    let targetProjectId = 'e3009192-6136-4652-a8f6-1f1238312ad6';
-    let targetProjectName = 'AG';
-    let selectedModel = { id: 'MODEL_PLACEHOLDER_M417', name: 'Gemini 4 Argon', tier: 'High', label: 'Gemini 4 Argon (High)' };
+    let targetProjectId = '';
+    let targetProjectName = 'Workspace';
+    let selectedModel = { id: 'MODEL_PLACEHOLDER_M421', name: 'Gemini 4 Neon', tier: 'High', label: 'Gemini 4 Neon (High)' };
+    let savedMobileHomeScrollTop = 0;
+    let savedSidebarScrollTop = 0;
+    let forceScrollBottomNextRender = true;
+    let pwaNotifEnabled = localStorage.getItem('ag_companion_pwa_notif') === '1';
+    let swRegistration = null;
     let execMode = 'Turbo';
     let envMode = 'Local';
     let collapsedProjects = {};
@@ -1239,7 +1330,7 @@
       const cidQuery = activeConversationId && !activeConversationId.startsWith('pending_')
         ? `&cid=${encodeURIComponent(activeConversationId)}`
         : '';
-      const wsUrl = `${proto}//${window.location.host}/ws?${authParam}${cidQuery}`;
+      const wsUrl = `${proto}//${window.location.host}/ws?${authParam}${cidQuery}&delta=1`;
 
       try {
         const ws = new WebSocket(wsUrl);
@@ -1247,6 +1338,7 @@
 
         ws.onopen = () => {
           updateWsStatusUi(true);
+          try { ws.send(JSON.stringify({ type: 'hello', capabilities: ['delta'] })); } catch (e) {}
           if (activeConversationId && !activeConversationId.startsWith('pending_')) {
             try { ws.send(JSON.stringify({ type: 'subscribe', conversationId: activeConversationId })); } catch (e) {}
           }
@@ -1267,6 +1359,11 @@
             } else if (msg.type === 'conversation' && msg.data && msg.conversationId === activeConversationId) {
               activeConversation = msg.data;
               renderActiveConversation();
+            } else if (msg.type === 'conversation_patch' && msg.conversationId === activeConversationId && activeConversation) {
+              applyConversationPatch(msg);
+              renderActiveConversation();
+            } else if (msg.type === 'turn_done') {
+              handleTurnDoneNotification(msg);
             }
           } catch (e) {}
         };
@@ -1288,33 +1385,203 @@
     }
 
     // =========================================================================
+    // DUAL-ENGINE HELPERS (ANTIGRAVITY IDE <-> CHATGPT PC / CODEX DESKTOP)
+    // =========================================================================
+    function getActiveEngineSlice() {
+      if (activeEngine === 'chatgpt' && overviewData && overviewData.chatgpt) {
+        return overviewData.chatgpt;
+      }
+      return overviewData || { models: [], pinnedConversations: [], projects: [] };
+    }
+
+    function updateEngineSwitcherUi() {
+      const isCg = activeEngine === 'chatgpt';
+      const btnAgD = document.getElementById('btnEngineAgDesktop');
+      const btnCgD = document.getElementById('btnEngineCgDesktop');
+      const btnAgM = document.getElementById('btnEngineAgMobile');
+      const btnCgM = document.getElementById('btnEngineCgMobile');
+      if (btnAgD && btnCgD) {
+        btnAgD.className = `px-2 py-1 rounded-[7px] text-xs transition-all cursor-pointer ${!isCg ? 'bg-white text-[#1f1f1f] font-semibold shadow-xs' : 'text-[#5f6368] hover:text-[#1f1f1f] font-medium'}`;
+        btnCgD.className = `px-2 py-1 rounded-[7px] text-xs transition-all cursor-pointer ${isCg ? 'bg-white text-[#1f1f1f] font-semibold shadow-xs' : 'text-[#5f6368] hover:text-[#1f1f1f] font-medium'}`;
+      }
+      if (btnAgM && btnCgM) {
+        btnAgM.className = `px-3 py-1.5 rounded-lg text-[13px] transition-all cursor-pointer ${!isCg ? 'bg-[#333531] text-white font-semibold' : 'text-[#9aa0a6] hover:text-white font-medium'}`;
+        btnCgM.className = `px-3 py-1.5 rounded-lg text-[13px] transition-all cursor-pointer ${isCg ? 'bg-[#333531] text-white font-semibold' : 'text-[#9aa0a6] hover:text-white font-medium'}`;
+      }
+      renderQuotaBars();
+    }
+
+    function renderQuotaBars() {
+      const dBar = document.getElementById('desktopQuotaBar');
+      const mBar = document.getElementById('mobileQuotaBar');
+      const isCg = activeEngine === 'chatgpt';
+      const q = (overviewData && overviewData.chatgpt && overviewData.chatgpt.quota) || {};
+      const wk = q.weekly || {};
+      const fh = q.fiveHour || {};
+      const show = isCg && (wk.remainingPercent != null || fh.remainingPercent != null);
+      if (dBar) dBar.classList.toggle('hidden', !show);
+      if (mBar) mBar.classList.toggle('hidden', !show);
+      if (!show) return;
+
+      const wkPct = Math.max(0, Math.min(100, Math.round(wk.remainingPercent ?? 100)));
+      const fhPct = Math.max(0, Math.min(100, Math.round(fh.remainingPercent ?? 100)));
+      const resetTxt = wk.resetText || fh.resetText || '';
+      const dColor = wkPct <= 15 ? 'bg-[#d93025]' : (wkPct <= 35 ? 'bg-[#fbbc04]' : 'bg-[#188038]');
+      const mColor = wkPct <= 15 ? 'bg-[#f28b82]' : (wkPct <= 35 ? 'bg-[#fdd663]' : 'bg-[#81c995]');
+
+      const dWv = document.getElementById('desktopQuotaWeeklyVal');
+      const dWf = document.getElementById('desktopQuotaWeeklyFill');
+      const d5v = document.getElementById('desktopQuota5hVal');
+      const dRv = document.getElementById('desktopQuotaResetVal');
+      if (dWv) dWv.textContent = `${wkPct}%`;
+      if (dWf) { dWf.style.width = `${wkPct}%`; dWf.className = `h-full rounded-full transition-all ${dColor}`; }
+      if (d5v) d5v.textContent = `${fhPct}%`;
+      if (dRv) dRv.textContent = resetTxt;
+
+      const mWv = document.getElementById('mobileQuotaWeeklyVal');
+      const mWf = document.getElementById('mobileQuotaWeeklyFill');
+      const m5v = document.getElementById('mobileQuota5hVal');
+      const mRv = document.getElementById('mobileQuotaResetVal');
+      if (mWv) mWv.textContent = `${wkPct}%`;
+      if (mWf) { mWf.style.width = `${wkPct}%`; mWf.className = `h-full rounded-full transition-all ${mColor}`; }
+      if (m5v) m5v.textContent = `${fhPct}%`;
+      if (mRv) mRv.textContent = resetTxt;
+    }
+
+    function switchActiveEngine(engine) {
+      const next = engine === 'chatgpt' ? 'chatgpt' : 'antigravity';
+      if (activeEngine === next) return;
+      activeEngine = next;
+      localStorage.setItem('ag_companion_engine', activeEngine);
+      const slice = getActiveEngineSlice();
+      const models = slice.models || [];
+      if (models.length > 0) {
+        selectedModel = models[0];
+        updateSelectedModelUi();
+        renderModelMenuItems();
+      }
+      const projs = slice.projects || [];
+      if (projs.length > 0) {
+        targetProjectId = projs[0].id;
+        targetProjectName = projs[0].name;
+        const lbl = document.getElementById('selectedProjectLabel');
+        if (lbl) lbl.textContent = targetProjectName;
+      }
+      updateEngineSwitcherUi();
+      renderPinnedConversations();
+      renderProjectsTree();
+      renderProjectDropdownItems();
+      showToast(activeEngine === 'chatgpt' ? 'Đã chuyển sang ChatGPT PC (Codex Desktop)' : 'Đã chuyển sang Antigravity IDE');
+    }
+
+    function applyConversationPatch(patchMsg) {
+      if (!activeConversation || !patchMsg) return;
+      if (patchMsg.meta && typeof patchMsg.meta === 'object') {
+        Object.assign(activeConversation, patchMsg.meta);
+      }
+      const baseMsgs = Array.isArray(activeConversation.messages) ? activeConversation.messages.slice() : [];
+      const fromIdx = Math.max(0, Number(patchMsg.replaceFromIndex || 0));
+      const delta = Array.isArray(patchMsg.messagesDelta) ? patchMsg.messagesDelta : [];
+      if (fromIdx <= baseMsgs.length) {
+        activeConversation.messages = baseMsgs.slice(0, fromIdx).concat(delta);
+      }
+    }
+
+    function updatePwaNotifUi() {
+      const btn = document.getElementById('btnTogglePwaNotif');
+      const sub = document.getElementById('pwaNotifStatusText');
+      if (!btn || !sub) return;
+      if (!('Notification' in window)) {
+        btn.textContent = 'Không hỗ trợ';
+        btn.disabled = true;
+        sub.textContent = 'Trình duyệt hiện tại không hỗ trợ Web Notification (trên iPhone hãy cài PWA ra Màn hình chính).';
+        return;
+      }
+      if (pwaNotifEnabled && Notification.permission === 'granted') {
+        btn.textContent = 'Đang bật ✓';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-[#e6f4ea] text-[#137333] text-xs font-semibold shrink-0 cursor-pointer';
+        sub.textContent = 'Sẽ báo rung khi Antigravity hoặc ChatGPT PC hoàn tất lượt chạy lúc bạn rời tab.';
+      } else {
+        btn.textContent = 'Bật thông báo';
+        btn.className = 'px-3 py-1.5 rounded-lg bg-[#eef4ff] hover:bg-[#d2e3fc] text-[#1967d2] text-xs font-semibold shrink-0 cursor-pointer';
+        sub.textContent = 'Báo rung khi tab nền hoàn tất (không bắn nhầm khi hủy hoặc subagent phụ).';
+      }
+    }
+
+    async function togglePwaNotifications() {
+      if (!('Notification' in window)) {
+        showToast('Trình duyệt không hỗ trợ thông báo (iPhone cần cài PWA ra Màn hình chính).');
+        return;
+      }
+      if (pwaNotifEnabled && Notification.permission === 'granted') {
+        pwaNotifEnabled = false;
+        localStorage.setItem('ag_companion_pwa_notif', '0');
+        updatePwaNotifUi();
+        showToast('Đã tắt thông báo khi AI xong lượt');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        pwaNotifEnabled = true;
+        localStorage.setItem('ag_companion_pwa_notif', '1');
+        updatePwaNotifUi();
+        showToast('Đã bật thông báo PWA khi AI xong việc!');
+      } else {
+        showToast('Bạn đã từ chối quyền thông báo trong trình duyệt.');
+      }
+    }
+
+    function handleTurnDoneNotification(msg) {
+      if (!pwaNotifEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+      if (!document.hidden && activeConversationId === msg.conversationId) return;
+      const title = msg.provider === 'chatgpt' ? 'ChatGPT PC đã trả lời xong' : 'Antigravity đã trả lời xong';
+      const body = msg.title || 'Mở ứng dụng để xem kết quả mới nhất.';
+      const opts = {
+        body,
+        icon: '/icons/menu_9_admin_shield.png',
+        badge: '/icons/menu_9_admin_shield.png',
+        tag: `ag_done_${msg.conversationId || 'main'}`,
+        data: { conversationId: msg.conversationId || '' },
+      };
+      if (swRegistration && typeof swRegistration.showNotification === 'function') {
+        swRegistration.showNotification(title, opts).catch(() => {});
+      } else {
+        try { new Notification(title, opts); } catch (e) {}
+      }
+    }
+
+    // =========================================================================
     // ĐỒNG BỘ OVERVIEW (HOST, MODELS, PINNED CONVERSATIONS, PROJECTS TREE)
     // =========================================================================
     function applyOverviewPayload(data) {
       if (!data) return;
       overviewData = data;
-      const hName = (data.host && data.host.name) || 'vudanhdu-cosmic-spark';
+      const hName = (data.host && data.host.name) || 'Local Workstation';
       document.getElementById('hostNameLabel').textContent = hName;
       document.getElementById('custHostLabel').textContent = hName;
       const mobHostEl = document.getElementById('mobileHostNameLabel');
       if (mobHostEl) mobHostEl.textContent = hName;
 
-      if (Array.isArray(data.models) && data.models.length > 0) {
-        const found = data.models.find(m => m.id === selectedModel.id) || data.models[0];
+      const slice = getActiveEngineSlice();
+      const models = Array.isArray(slice.models) ? slice.models : [];
+      if (models.length > 0) {
+        const found = models.find(m => m.id === selectedModel.id) || models[0];
         selectedModel = found;
         updateSelectedModelUi();
         renderModelMenuItems();
       }
 
-      if (Array.isArray(data.projects) && data.projects.length > 0) {
-        const hasTarget = data.projects.some(p => p.id === targetProjectId);
+      const projs = Array.isArray(slice.projects) ? slice.projects : [];
+      if (projs.length > 0) {
+        const hasTarget = projs.some(p => p.id === targetProjectId);
         if (!hasTarget) {
-          targetProjectId = data.projects[0].id;
-          targetProjectName = data.projects[0].name;
+          targetProjectId = projs[0].id;
+          targetProjectName = projs[0].name;
           document.getElementById('selectedProjectLabel').textContent = targetProjectName;
         }
       }
 
+      updateEngineSwitcherUi();
       renderPinnedConversations();
       renderProjectsTree();
       renderHostInstancesPopover();
@@ -1348,7 +1615,8 @@
       const container = document.getElementById('pinnedListContainer');
       const mobWrap = document.getElementById('mobilePinnedSectionWrap');
       const mobContainer = document.getElementById('mobilePinnedListContainer');
-      const pinned = filterConversations(overviewData.pinnedConversations || []);
+      const slice = getActiveEngineSlice();
+      const pinned = filterConversations(slice.pinnedConversations || []);
       if (pinned.length === 0) {
         wrap.classList.add('hidden');
         container.innerHTML = '';
@@ -1402,7 +1670,8 @@
     function renderProjectsTree() {
       const container = document.getElementById('projectsTreeContainer');
       const mobContainer = document.getElementById('mobileProjectsTreeContainer');
-      const projs = overviewData.projects || [];
+      const slice = getActiveEngineSlice();
+      const projs = slice.projects || [];
       if (projs.length === 0) {
         container.innerHTML = `<div class="px-2 py-4 text-xs text-[#787878]">Đang đồng bộ danh sách dự án...</div>`;
         if (mobContainer) mobContainer.innerHTML = `<div class="px-2 py-4 text-xs text-[#9aa0a6]">Đang đồng bộ danh sách dự án...</div>`;
@@ -1413,7 +1682,7 @@
         const isCollapsed = !!collapsedProjects[proj.id];
         const isExpandedAll = !!expandedSeeAllProjects[proj.id];
         const filtered = filterConversations(proj.conversations || []);
-        const defaultLimit = (proj.name === 'AG' || proj.id === 'e3009192-6136-4652-a8f6-1f1238312ad6') ? 6 : 4;
+        const defaultLimit = (proj === projs[0]) ? 6 : 4;
         const visibleConvs = isExpandedAll ? filtered : filtered.slice(0, defaultLimit);
         const totalCount = proj.totalCount || filtered.length;
 
@@ -1498,7 +1767,7 @@
           const isCollapsed = !!collapsedProjects[proj.id];
           const isExpandedAll = !!expandedSeeAllProjects[proj.id];
           const filtered = filterConversations(proj.conversations || []);
-          const defaultLimit = (proj.name === 'AG' || proj.id === 'e3009192-6136-4652-a8f6-1f1238312ad6') ? 6 : 4;
+          const defaultLimit = (proj === projs[0]) ? 6 : 4;
           const visibleConvs = isExpandedAll ? filtered : filtered.slice(0, defaultLimit);
           const totalCount = proj.totalCount || filtered.length;
 
@@ -1643,6 +1912,13 @@
       renderPinnedConversations();
       renderProjectsTree();
       toggleMobileSidebar(false);
+      // Khôi phục vị trí cuộn của màn hình Home Mobile & Sidebar khi quay lại từ hội thoại
+      requestAnimationFrame(() => {
+        const mh = document.getElementById('mobileHomeScrollArea');
+        if (mh && savedMobileHomeScrollTop > 0) mh.scrollTop = savedMobileHomeScrollTop;
+        const sb = document.getElementById('sidebarScrollArea');
+        if (sb && savedSidebarScrollTop > 0) sb.scrollTop = savedSidebarScrollTop;
+      });
       if (wsInstance && wsInstance.readyState === WebSocket.OPEN) {
         try { wsInstance.send(JSON.stringify({ type: 'subscribe', conversationId: null })); } catch (e) {}
       }
@@ -1673,6 +1949,12 @@
 
     async function openConversation(cid, projId, projName) {
       if (!cid) return;
+      // Lưu vị trí cuộn của màn hình Home Mobile & Sidebar trước khi mở hội thoại
+      const mh = document.getElementById('mobileHomeScrollArea');
+      if (mh && !activeConversationId) savedMobileHomeScrollTop = mh.scrollTop;
+      const sb = document.getElementById('sidebarScrollArea');
+      if (sb) savedSidebarScrollTop = sb.scrollTop;
+      forceScrollBottomNextRender = true;
       activeConversationId = cid;
       if (projId) targetProjectId = projId;
       if (projName) {
@@ -1724,7 +2006,7 @@
     }
 
     // =========================================================================
-    // HIỂN THỊ DÒNG CHẢY HỘI THOẠI (THINKING, TOOL CALLS, CODE BLOCK, MEDIA)
+    // HIỂN THỊ DÒNG CHẢY HỘI THOẠI (MARKDOWN BẢNG/QUOTE, THINKING, TOOL, MEDIA)
     // =========================================================================
     function formatMarkdownContent(rawText, msgId) {
       if (!rawText) return '';
@@ -1750,33 +2032,114 @@
           `;
         }
 
-        return seg.split('\n').map(line => {
+        const lines = seg.split('\n');
+        const out = [];
+        let i = 0;
+        while (i < lines.length) {
+          const line = lines[i];
           const trimmed = line.trim();
-          if (!trimmed) return '<div class="h-1.5"></div>';
+          if (!trimmed) {
+            out.push('<div class="h-1.5"></div>');
+            i++;
+            continue;
+          }
+          // Markdown Table: header row + |---| separator row
+          if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/.test(lines[i + 1])) {
+            const parseRow = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+            const headers = parseRow(trimmed);
+            i += 2;
+            const bodyRows = [];
+            while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+              bodyRows.push(parseRow(lines[i]));
+              i++;
+            }
+            out.push(`
+              <div class="my-2.5 overflow-x-auto rounded-xl border border-[#3a3b38] md:border-[#dfdfd8] thin-scroll">
+                <table class="min-w-full text-left border-collapse text-[13px]">
+                  <thead class="bg-[#252624] md:bg-[#f3f3f2] text-white md:text-[#1f1f1f]">
+                    <tr>${headers.map(h => `<th class="px-3 py-2 font-semibold border-b border-[#3a3b38] md:border-[#dfdfd8] whitespace-nowrap">${formatInlineMd(h)}</th>`).join('')}</tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#343532] md:divide-[#ececea]">
+                    ${bodyRows.map(r => `<tr class="hover:bg-white/[0.02] md:hover:bg-black/[0.02]">${headers.map((_, ci) => `<td class="px-3 py-2 align-top text-[#d8dad7] md:text-[#2c2c2c]">${formatInlineMd(r[ci] || '')}</td>`).join('')}</tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `);
+            continue;
+          }
+          if (/^-{3,}$|^\*{3,}$|^_{3,}$/.test(trimmed)) {
+            out.push('<hr class="my-3 border-t border-[#3a3b38] md:border-[#e3e3e0]" />');
+            i++;
+            continue;
+          }
           if (/^(Kế hoạch|Tiến độ):/i.test(trimmed)) {
-            return `
+            out.push(`
               <div class="my-1.5 px-3 py-2 rounded-lg border bg-[#8ab4f8]/10 md:bg-[#eef4ff] border-[#8ab4f8]/25 md:border-[#d0e0ff] text-[#8ab4f8] md:text-[#1967d2] text-[13.5px] font-medium flex items-center gap-2">
                 <span>✦</span>
                 <span>${escapeHtml(trimmed)}</span>
               </div>
-            `;
+            `);
+            i++;
+            continue;
+          }
+          if (trimmed.startsWith('> ')) {
+            const qLines = [];
+            while (i < lines.length && lines[i].trim().startsWith('> ')) {
+              qLines.push(lines[i].trim().slice(2));
+              i++;
+            }
+            out.push(`
+              <blockquote class="my-2 pl-3 py-1.5 border-l-3 border-[#8ab4f8] md:border-[#1967d2] bg-white/[0.03] md:bg-[#f3f3f2] rounded-r-lg text-[13.5px] text-[#c4c7c5] md:text-[#4a4a4a] space-y-1">
+                ${qLines.map(ql => `<div>${formatInlineMd(ql)}</div>`).join('')}
+              </blockquote>
+            `);
+            continue;
+          }
+          if (trimmed.startsWith('#### ')) {
+            out.push(`<h5 class="text-[14.5px] font-semibold pt-1.5 pb-0.5 text-white md:text-[#111111]">${formatInlineMd(trimmed.slice(5))}</h5>`);
+            i++;
+            continue;
           }
           if (trimmed.startsWith('### ')) {
-            return `<h4 class="text-[15.5px] font-semibold pt-2 pb-0.5 text-white md:text-[#111111]">${formatInlineMd(trimmed.slice(4))}</h4>`;
+            out.push(`<h4 class="text-[15.5px] font-semibold pt-2 pb-0.5 text-white md:text-[#111111]">${formatInlineMd(trimmed.slice(4))}</h4>`);
+            i++;
+            continue;
           }
           if (trimmed.startsWith('## ')) {
-            return `<h3 class="text-[16.5px] font-bold pt-2.5 pb-1 text-white md:text-[#111111]">${formatInlineMd(trimmed.slice(3))}</h3>`;
+            out.push(`<h3 class="text-[16.5px] font-bold pt-2.5 pb-1 text-white md:text-[#111111]">${formatInlineMd(trimmed.slice(3))}</h3>`);
+            i++;
+            continue;
+          }
+          if (trimmed.startsWith('# ')) {
+            out.push(`<h2 class="text-[17.5px] font-bold pt-3 pb-1 text-white md:text-[#111111]">${formatInlineMd(trimmed.slice(2))}</h2>`);
+            i++;
+            continue;
+          }
+          const numMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+          if (numMatch) {
+            out.push(`
+              <div class="flex items-start gap-2 pl-1">
+                <span class="text-[#8ab4f8] md:text-[#5f6368] font-semibold text-[13.5px] tabular-nums shrink-0 min-w-[20px]">${numMatch[1]}.</span>
+                <span class="flex-1">${formatInlineMd(numMatch[2])}</span>
+              </div>
+            `);
+            i++;
+            continue;
           }
           if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-            return `
+            out.push(`
               <div class="flex items-start gap-2 pl-1">
                 <span class="text-[#8e918f] md:text-[#8e8e8e] mt-1.5 text-xs">●</span>
                 <span class="flex-1">${formatInlineMd(trimmed.slice(2))}</span>
               </div>
-            `;
+            `);
+            i++;
+            continue;
           }
-          return `<p>${formatInlineMd(line)}</p>`;
-        }).join('');
+          out.push(`<p>${formatInlineMd(line)}</p>`);
+          i++;
+        }
+        return out.join('');
       }).join('');
     }
 
@@ -1784,8 +2147,34 @@
       let s = escapeHtml(text);
       s = s.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 mx-0.5 rounded font-mono text-[12.5px] bg-[#2e302c] md:bg-[#ececea] text-[#f28b82] md:text-[#c5221f] break-words [overflow-wrap:anywhere]">$1</code>');
       s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white md:text-[#111111]">$1</strong>');
+      s = s.replace(/~~([^~]+)~~/g, '<del class="opacity-70">$1</del>');
+      s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em class="italic">$2</em>');
       s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-[#8ab4f8] md:text-[#1967d2] underline underline-offset-2 break-all">$1</a>');
       return s;
+    }
+
+    function quoteMessage(msgId) {
+      const msgs = (activeConversation && activeConversation.messages) || [];
+      const found = msgs.find(m => String(m.id) === String(msgId));
+      const sel = (window.getSelection && window.getSelection().toString().trim()) || '';
+      const raw = sel || (found && found.content) || '';
+      if (!raw) return;
+      const snippet = raw.slice(0, 400).split('\n').map(l => `> ${l}`).join('\n');
+      const ta = document.getElementById('composerTextarea');
+      if (!ta) return;
+      const cur = ta.value || '';
+      ta.value = cur ? `${cur.trimEnd()}\n\n${snippet}\n\n` : `${snippet}\n\n`;
+      handlePromptInput(ta);
+      ta.focus();
+      showToast('Đã chèn trích dẫn vào khung nhập!');
+    }
+
+    function copyMessageText(msgId) {
+      const msgs = (activeConversation && activeConversation.messages) || [];
+      const found = msgs.find(m => String(m.id) === String(msgId));
+      if (!found || !found.content) return;
+      navigator.clipboard?.writeText(found.content);
+      showToast('Đã sao chép toàn bộ câu trả lời!');
     }
 
     function copyCodeSnippet(elId) {
@@ -1819,6 +2208,21 @@
                 </a>
               `;
             }
+            if ((att.mimeType || '').startsWith('video/')) {
+              return `
+                <div class="rounded-xl overflow-hidden border border-white/10 md:border-black/10 max-w-[320px] bg-black">
+                  <video src="${escapeHtml(src)}" controls playsinline preload="metadata" class="max-w-full max-h-[240px] block"></video>
+                </div>
+              `;
+            }
+            if ((att.mimeType || '').startsWith('audio/')) {
+              return `
+                <div class="rounded-xl px-3 py-2 border bg-[#282926] md:bg-white border-[#3a3b38] md:border-[#d8d8d4] space-y-1 max-w-[300px]">
+                  <div class="text-xs text-[#c4c7c5] md:text-[#5f6368] truncate">${escapeHtml(att.name || 'Audio')}</div>
+                  <audio src="${escapeHtml(src)}" controls preload="metadata" class="w-full h-8"></audio>
+                </div>
+              `;
+            }
             return `
               <a href="${escapeHtml(src)}" target="_blank" class="flex items-center gap-2 px-3 py-2 rounded-xl border bg-[#282926] md:bg-white border-[#3a3b38] md:border-[#d8d8d4] text-[#8ab4f8] md:text-[#1967d2] text-[12.5px]">
                 <span>📎</span>
@@ -1844,8 +2248,121 @@
       }
     }
 
+    function buildMessageBubbleHtml(msg) {
+      if (msg.role === 'user') {
+        return `
+          <div class="flex justify-end">
+            <div class="max-w-[85%] md:max-w-[82%] rounded-[20px] md:rounded-2xl bg-[#2b2c29] md:bg-[#ececea] border border-[#3a3b38] md:border-[#dfdfd8] px-4 py-2.5 text-[15px] md:text-[14.5px] text-[#e8eaed] md:text-[#1f1f1f] leading-relaxed whitespace-pre-wrap break-words">
+              ${renderMessageMediaHtml(msg)}
+              ${escapeHtml(msg.content || '')}
+            </div>
+          </div>
+        `;
+      }
+
+      const isThinkOpen = !!expandedThinking[msg.id];
+      const thinkHtml = msg.thinking ? `
+        <div class="rounded-xl bg-[#252624] md:bg-white border border-[#3a3b38] md:border-[#e3e3e0] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+          <button
+            type="button"
+            onclick="toggleThinkingBlock('${escapeHtml(msg.id)}')"
+            class="w-full px-3.5 py-2 flex items-center justify-between text-[13px] md:text-[12.5px] text-[#9aa0a6] md:text-[#5f6368] hover:text-white md:hover:text-[#1f1f1f] transition-colors cursor-pointer"
+          >
+            <span class="flex items-center gap-2">
+              <span class="text-[#8ab4f8] md:text-[#1967d2]">✦</span>
+              <span>Worked${msg.thinkingSeconds ? ` for ${msg.thinkingSeconds}s` : ''}</span>
+            </span>
+            <span>${isThinkOpen ? '▴' : '›'}</span>
+          </button>
+          ${isThinkOpen ? `
+            <div class="px-3.5 pb-3 pt-1.5 text-[12.5px] text-[#9aa0a6] md:text-[#5f6368] border-t border-white/[0.06] md:border-[#ededeb] whitespace-pre-wrap leading-relaxed font-mono bg-[#1b1c1a] md:bg-[#fcfcfb]">
+              ${escapeHtml(msg.thinking)}
+            </div>
+          ` : ''}
+        </div>
+      ` : '';
+
+      const tools = msg.toolCalls || [];
+      const toolsHtml = tools.length > 0 ? `
+        <div class="space-y-1.5">
+          ${tools.map((tc, tIdx) => {
+            const tKey = `${msg.id}_tool_${tIdx}`;
+            const isToolOpen = !!expandedTools[tKey];
+            const isCmd = (tc.name || '').includes('command') || (tc.name || '').includes('terminal');
+            const label = tc.summary || tc.path || tc.command || tc.name;
+            return `
+              <div class="rounded-xl bg-[#252624] md:bg-white border border-[#3a3b38] md:border-[#e3e3e0] overflow-hidden">
+                <button
+                  type="button"
+                  onclick="toggleToolBlock('${escapeHtml(tKey)}')"
+                  class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[12.5px] text-[#c4c7c5] md:text-[#3c3c3c] hover:bg-white/[0.03] md:hover:bg-black/[0.02] cursor-pointer"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-xs font-mono px-1.5 py-0.5 rounded ${isCmd ? 'bg-[#8ab4f8]/15 md:bg-[#eef4ff] text-[#8ab4f8] md:text-[#1967d2]' : 'bg-[#81c995]/15 md:bg-[#e6f4ea] text-[#81c995] md:text-[#188038]'} shrink-0">
+                      ${isCmd ? '>_ CMD' : 'FILE'}
+                    </span>
+                    <span class="truncate font-mono">${escapeHtml(label)}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    ${tc.status === 'running' ? `
+                      <svg class="animate-spin-arc w-3.5 h-3.5 text-[#8ab4f8] md:text-[#1967d2]" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2"/>
+                        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                      </svg>
+                    ` : `<span class="text-[#81c995] md:text-[#188038] text-xs font-bold">✓</span>`}
+                    <span class="text-[#9aa0a6] md:text-[#787878] text-xs">${isToolOpen ? '▴' : '▾'}</span>
+                  </div>
+                </button>
+                ${isToolOpen && (tc.command || tc.path || tc.output) ? `
+                  <div class="px-3 py-2 bg-[#161715] md:bg-[#1e1e1e] text-[12px] font-mono text-[#d4d4d4] space-y-1.5 overflow-x-auto thin-scroll">
+                    ${tc.command ? `<div class="text-[#8ab4f8]">$ ${escapeHtml(tc.command)}</div>` : ''}
+                    ${tc.path ? `<div class="text-[#81c995]">File: ${escapeHtml(tc.path)}</div>` : ''}
+                    ${tc.output ? `<pre class="text-[#c4c4c4] whitespace-pre-wrap max-h-52 overflow-y-auto">${escapeHtml(tc.output)}</pre>` : ''}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : '';
+
+      const actionRowHtml = msg.content ? `
+        <div class="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            onclick="quoteMessage('${escapeHtml(msg.id)}')"
+            class="px-2 py-0.5 rounded-md text-xs text-[#9aa0a6] md:text-[#6e6e6e] hover:text-white md:hover:text-[#1f1f1f] hover:bg-white/[0.06] md:hover:bg-black/[0.05] transition-colors cursor-pointer"
+          >Trích dẫn</button>
+          <button
+            type="button"
+            onclick="copyMessageText('${escapeHtml(msg.id)}')"
+            class="px-2 py-0.5 rounded-md text-xs text-[#9aa0a6] md:text-[#6e6e6e] hover:text-white md:hover:text-[#1f1f1f] hover:bg-white/[0.06] md:hover:bg-black/[0.05] transition-colors cursor-pointer"
+          >Sao chép</button>
+        </div>
+      ` : '';
+
+      return `
+        <div class="space-y-2.5 text-[15px] md:text-[14.5px] leading-[1.65] text-[#e3e3e3] md:text-[#1f1f1f] break-words">
+          ${thinkHtml}
+          ${toolsHtml}
+          ${renderMessageMediaHtml(msg)}
+          ${msg.content ? `<div class="space-y-2 pl-0.5">${formatMarkdownContent(msg.content, msg.id)}</div>` : ''}
+          ${actionRowHtml}
+        </div>
+      `;
+    }
+
+    function computeSingleMsgSig(msg) {
+      const tools = msg.toolCalls || [];
+      const tSig = tools.map((tc, i) => `${tc.status}:${(tc.output || '').length}:${expandedTools[`${msg.id}_tool_${i}`] ? 1 : 0}`).join(',');
+      return `${msg.role}:${(msg.content || '').length}:${(msg.thinking || '').length}:${expandedThinking[msg.id] ? 1 : 0}:${(msg.media || []).length}:${tSig}`;
+    }
+
     function renderActiveConversation() {
       if (!activeConversation) return;
+      const sc = document.getElementById('messagesScrollArea');
+      const wasNearBottom = !sc || (sc.scrollHeight - sc.scrollTop - sc.clientHeight <= 140);
+
       const titleStr = activeConversation.title || 'Conversation';
       document.getElementById('headerConvProject').textContent = activeConversation.projectName || targetProjectName;
       document.getElementById('headerConvTitle').textContent = titleStr;
@@ -1877,100 +2394,56 @@
         return;
       }
 
-      container.innerHTML = msgs.map(msg => {
-        if (msg.role === 'user') {
-          return `
-            <div class="flex justify-end">
-              <div class="max-w-[85%] md:max-w-[82%] rounded-[20px] md:rounded-2xl bg-[#2b2c29] md:bg-[#ececea] border border-[#3a3b38] md:border-[#dfdfd8] px-4 py-2.5 text-[15px] md:text-[14.5px] text-[#e8eaed] md:text-[#1f1f1f] leading-relaxed whitespace-pre-wrap break-words">
-                ${renderMessageMediaHtml(msg)}
-                ${escapeHtml(msg.content || '')}
-              </div>
-            </div>
-          `;
+      // Cập nhật DOM tăng dần theo từng data-msg-id: giữ nguyên bôi đen copy & thanh cuộn ngang code/bảng khi AI đang stream
+      const isSameConvDom = container.dataset.convId === String(activeConversation.id || '');
+      if (!isSameConvDom) {
+        container.innerHTML = '';
+        container.dataset.convId = String(activeConversation.id || '');
+      }
+      const existingNodes = Array.from(container.children).filter(el => el.dataset && el.dataset.msgId);
+      if (existingNodes.length !== container.children.length) {
+        container.innerHTML = '';
+      }
+      const nodeMap = new Map();
+      Array.from(container.children).forEach(el => {
+        if (el.dataset && el.dataset.msgId) nodeMap.set(el.dataset.msgId, el);
+      });
+      const wantedIds = new Set();
+      msgs.forEach((msg, idx) => {
+        const mid = String(msg.id || `m_${idx}`);
+        const msig = computeSingleMsgSig(msg);
+        wantedIds.add(mid);
+        let node = nodeMap.get(mid);
+        if (!node) {
+          node = document.createElement('div');
+          node.dataset.msgId = mid;
+          node.dataset.msgSig = msig;
+          node.innerHTML = buildMessageBubbleHtml(msg);
+          container.appendChild(node);
+        } else {
+          if (node.dataset.msgSig !== msig) {
+            node.dataset.msgSig = msig;
+            node.innerHTML = buildMessageBubbleHtml(msg);
+          }
+          if (container.children[idx] !== node) {
+            container.insertBefore(node, container.children[idx] || null);
+          }
         }
-
-        const isThinkOpen = !!expandedThinking[msg.id];
-        const thinkHtml = msg.thinking ? `
-          <div class="rounded-xl bg-[#252624] md:bg-white border border-[#3a3b38] md:border-[#e3e3e0] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-            <button
-              type="button"
-              onclick="toggleThinkingBlock('${escapeHtml(msg.id)}')"
-              class="w-full px-3.5 py-2 flex items-center justify-between text-[13px] md:text-[12.5px] text-[#9aa0a6] md:text-[#5f6368] hover:text-white md:hover:text-[#1f1f1f] transition-colors cursor-pointer"
-            >
-              <span class="flex items-center gap-2">
-                <span class="text-[#8ab4f8] md:text-[#1967d2]">✦</span>
-                <span>Worked${msg.thinkingSeconds ? ` for ${msg.thinkingSeconds}s` : ''}</span>
-              </span>
-              <span>${isThinkOpen ? '▴' : '›'}</span>
-            </button>
-            ${isThinkOpen ? `
-              <div class="px-3.5 pb-3 pt-1.5 text-[12.5px] text-[#9aa0a6] md:text-[#5f6368] border-t border-white/[0.06] md:border-[#ededeb] whitespace-pre-wrap leading-relaxed font-mono bg-[#1b1c1a] md:bg-[#fcfcfb]">
-                ${escapeHtml(msg.thinking)}
-              </div>
-            ` : ''}
-          </div>
-        ` : '';
-
-        const tools = msg.toolCalls || [];
-        const toolsHtml = tools.length > 0 ? `
-          <div class="space-y-1.5">
-            ${tools.map((tc, tIdx) => {
-              const tKey = `${msg.id}_tool_${tIdx}`;
-              const isToolOpen = !!expandedTools[tKey];
-              const isCmd = (tc.name || '').includes('command') || (tc.name || '').includes('terminal');
-              const label = tc.summary || tc.path || tc.command || tc.name;
-              return `
-                <div class="rounded-xl bg-[#252624] md:bg-white border border-[#3a3b38] md:border-[#e3e3e0] overflow-hidden">
-                  <button
-                    type="button"
-                    onclick="toggleToolBlock('${escapeHtml(tKey)}')"
-                    class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[12.5px] text-[#c4c7c5] md:text-[#3c3c3c] hover:bg-white/[0.03] md:hover:bg-black/[0.02] cursor-pointer"
-                  >
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span class="text-xs font-mono px-1.5 py-0.5 rounded ${isCmd ? 'bg-[#8ab4f8]/15 md:bg-[#eef4ff] text-[#8ab4f8] md:text-[#1967d2]' : 'bg-[#81c995]/15 md:bg-[#e6f4ea] text-[#81c995] md:text-[#188038]'} shrink-0">
-                        ${isCmd ? '>_ CMD' : 'FILE'}
-                      </span>
-                      <span class="truncate font-mono">${escapeHtml(label)}</span>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      ${tc.status === 'running' ? `
-                        <svg class="animate-spin-arc w-3.5 h-3.5 text-[#8ab4f8] md:text-[#1967d2]" viewBox="0 0 24 24" fill="none">
-                          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2"/>
-                          <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-                        </svg>
-                      ` : `<span class="text-[#81c995] md:text-[#188038] text-xs font-bold">✓</span>`}
-                      <span class="text-[#9aa0a6] md:text-[#787878] text-xs">${isToolOpen ? '▴' : '▾'}</span>
-                    </div>
-                  </button>
-                  ${isToolOpen && (tc.command || tc.path || tc.output) ? `
-                    <div class="px-3 py-2 bg-[#161715] md:bg-[#1e1e1e] text-[12px] font-mono text-[#d4d4d4] space-y-1.5 overflow-x-auto thin-scroll">
-                      ${tc.command ? `<div class="text-[#8ab4f8]">$ ${escapeHtml(tc.command)}</div>` : ''}
-                      ${tc.path ? `<div class="text-[#81c995]">File: ${escapeHtml(tc.path)}</div>` : ''}
-                      ${tc.output ? `<pre class="text-[#c4c4c4] whitespace-pre-wrap max-h-52 overflow-y-auto">${escapeHtml(tc.output)}</pre>` : ''}
-                    </div>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-        ` : '';
-
-        return `
-          <div class="space-y-2.5 text-[15px] md:text-[14.5px] leading-[1.65] text-[#e3e3e3] md:text-[#1f1f1f] break-words">
-            ${thinkHtml}
-            ${toolsHtml}
-            ${renderMessageMediaHtml(msg)}
-            ${msg.content ? `<div class="space-y-2 pl-0.5">${formatMarkdownContent(msg.content, msg.id)}</div>` : ''}
-          </div>
-        `;
-      }).join('');
+      });
+      Array.from(container.children).forEach(el => {
+        if (!el.dataset || !wantedIds.has(el.dataset.msgId)) el.remove();
+      });
 
       const last = msgs[msgs.length - 1];
       const newSig = `${activeConversation.id}:${msgs.length}:${last?.id}:${(last?.content || '').length}:${(last?.toolCalls || []).length}`;
       if (newSig !== prevMsgSig) {
         prevMsgSig = newSig;
-        const sc = document.getElementById('messagesScrollArea');
-        setTimeout(() => { sc.scrollTop = sc.scrollHeight; handleMessagesScroll(sc); }, 50);
+        if (sc && (wasNearBottom || forceScrollBottomNextRender)) {
+          forceScrollBottomNextRender = false;
+          setTimeout(() => { sc.scrollTop = sc.scrollHeight; handleMessagesScroll(sc); }, 30);
+        } else if (sc) {
+          handleMessagesScroll(sc);
+        }
       }
     }
 
@@ -2082,6 +2555,7 @@
       activePendingCmdId = cmdId;
       const autoTitle = text ? text.split('\n')[0].slice(0, 70) : 'Media Attachment';
 
+      forceScrollBottomNextRender = true;
       if (activeConversationId && !activeConversationId.startsWith('pending_')) {
         const targetCid = activeConversationId;
         if (activeConversation) {
@@ -2105,6 +2579,7 @@
               ttlMs: cmdTtlMs,
               expiresAtMs: nowMs + cmdTtlMs,
               conversationId: targetCid,
+              app: (activeConversation && activeConversation.provider) || activeEngine,
               text: text,
               media: mediaToSend,
               model: selectedModel.id
@@ -2162,6 +2637,7 @@
             createdAtMs: nowMs,
             ttlMs: cmdTtlMs,
             expiresAtMs: nowMs + cmdTtlMs,
+            app: activeEngine,
             projectId: targetProjectId,
             prompt: text,
             title: autoTitle,
@@ -2370,7 +2846,7 @@
     function renderModelMenuItems() {
       const container = document.getElementById('modelMenuItems');
       const mobSheet = document.getElementById('mobileModelSheetItems');
-      const models = overviewData.models || [];
+      const models = getActiveEngineSlice().models || [];
       container.innerHTML = models.map(m => {
         const isSel = m.id === selectedModel.id;
         const pct = Math.round((m.remainingFraction ?? 1) * 100);
@@ -2418,7 +2894,7 @@
     }
 
     function selectModelById(mid) {
-      const found = (overviewData.models || []).find(m => m.id === mid);
+      const found = (getActiveEngineSlice().models || []).find(m => m.id === mid);
       if (found) {
         selectedModel = found;
         updateSelectedModelUi();
@@ -2487,7 +2963,8 @@
     }
 
     function renderProjectDropdownItems() {
-      const projs = overviewData.projects || [];
+      const slice = getActiveEngineSlice();
+      const projs = slice.projects || [];
       const html = projs.map(p => `
         <button
           type="button"
@@ -2577,7 +3054,8 @@
     }
 
     function renderMentionMenu() {
-      const projs = overviewData.projects || [];
+      const slice = getActiveEngineSlice();
+      const projs = slice.projects || [];
       document.getElementById('mentionMenuItems').innerHTML = projs.map(p => `
         <button
           type="button"
@@ -2662,7 +3140,7 @@
 
     function renderHistoryModalList(q) {
       const query = (q || '').toLowerCase().trim();
-      const all = (overviewData.projects || []).flatMap(p => p.conversations || []);
+      const all = (getActiveEngineSlice().projects || []).flatMap(p => p.conversations || []);
       const filtered = query
         ? all.filter(c => (c.title || '').toLowerCase().includes(query) || (c.projectName || '').toLowerCase().includes(query))
         : all;
@@ -2869,6 +3347,19 @@
       // Khóa visualViewport trên Mobile & gắn Composer vào màn hình Home/New Conversation ban đầu
       syncMobileVisualViewport();
       mountComposerTo('emptyComposerMount');
+      updateEngineSwitcherUi();
+      updatePwaNotifUi();
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
+          .then((reg) => { swRegistration = reg; })
+          .catch(() => {});
+        navigator.serviceWorker.addEventListener('message', (ev) => {
+          if (ev.data && ev.data.type === 'open_conversation' && ev.data.conversationId) {
+            openConversation(ev.data.conversationId);
+          }
+        });
+      }
 
       // Nếu có mã PIN từ URL vừa lưu, luôn đổi sang Session Token 256-bit mới (tránh kẹt sessionToken cũ trong localStorage)
       if (savedPin) {

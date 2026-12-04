@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { calibrateSrgbLutStage } from "../../utils/srgbLutProfile";
 import { isEmailMaskEnabled, maskEmailAddress, maskEmailsInText, setEmailMaskEnabled } from '../../utils/quotaDisplay';
 import HighlightText from '../../utils/HighlightText';
+import SwarmBoardPanel from './SwarmBoardPanel';
+import { AgSettingsAccountQuota, ChatGptSettingsAccountQuota } from './RemoteSettingsQuotaPanel';
 import { matchesAllVnTokens, scoreVnSearchFields, tokenizeVnSearch } from '../../utils/vnSearch';
 import {
     capturePreSendBaseline,
@@ -72,7 +74,7 @@ export interface RemoteAntigravityAgentProps {
     onOpenVirtualOffice?: () => void;
     onOpenProfile?: () => void;
     onLogout?: () => void;
-    initialProvider?: 'antigravity' | 'antigravity2' | 'win1' | 'chatgpt';
+    initialProvider?: 'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt';
 }
 
 export interface CompanionModel {
@@ -84,6 +86,7 @@ export interface CompanionModel {
     cliModel: string;
     proxyModel: string;
     remainingFraction?: number;
+    resetTime?: string;
 }
 
 export interface TurnStateInfo {
@@ -103,6 +106,7 @@ export interface QueuedPromptItem {
     model?: string;
     status: string;
     createdAt: number;
+    errorText?: string;
 }
 
 export interface CompanionConversationItem {
@@ -118,7 +122,7 @@ export interface CompanionConversationItem {
     isRunning: boolean;
     unread: boolean;
     pinned: boolean;
-    provider?: 'antigravity' | 'antigravity2' | 'win1' | 'chatgpt';
+    provider?: 'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt';
     sourceKind?: string;
     model?: string;
     reasoningEffort?: string;
@@ -209,6 +213,10 @@ export interface MediaAttachment {
     dataUrl?: string;
     url?: string;
     uri?: string;
+    uploadedPath?: string;
+    localObjectUrl?: string;
+    uploadProgress?: number;
+    uploadError?: string;
     size?: number;
 }
 
@@ -432,6 +440,7 @@ const DEFAULT_CHATGPT_MODELS: CompanionModel[] = [
 ];
 
 const SLASH_COMMANDS = [
+    { cmd: '/swarm', desc: 'Chia việc cho nhiều agent chạy song song (bảng Swarm hiện ngay trên web)' },
     { cmd: '/plan', desc: 'Lập kế hoạch từng bước chi tiết trước khi thực thi' },
     { cmd: '/boost', desc: 'Tư duy sâu đa chiều và kiểm chứng nghiêm ngặt' },
     { cmd: '/goal', desc: 'Chạy tự động liên tục cho đến khi hoàn thành mục tiêu' },
@@ -613,17 +622,17 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         return urls;
     }, [effectiveMemberId, safeAuthToken]);
 
-    // Provider State: 'antigravity' | 'antigravity2' | 'win1' | 'chatgpt'
+    // Provider State: 'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt'
     calibrateSrgbLutStage("hub:remote_agent");
-    const [activeProvider, setActiveProvider] = useState<'antigravity' | 'antigravity2' | 'win1' | 'chatgpt'>(() => {
+    const [activeProvider, setActiveProvider] = useState<'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt'>(() => {
         if (initialProvider) return initialProvider;
         if (typeof window !== 'undefined') {
             const pWin = (window as any).__agRemoteActiveProvider;
-            if (pWin === 'chatgpt' || pWin === 'antigravity2' || pWin === 'win1' || pWin === 'antigravity') return pWin;
+            if (pWin === 'chatgpt' || pWin === 'antigravity2' || pWin === 'win1' || pWin === 'chip' || pWin === 'antigravity') return pWin;
             try {
                 const sp = new URLSearchParams(window.location.search);
                 const qp = sp.get('provider');
-                if (qp === 'chatgpt' || qp === 'antigravity2' || qp === 'win1') return qp;
+                if (qp === 'chatgpt' || qp === 'antigravity2' || qp === 'win1' || qp === 'chip') return qp;
             } catch {}
         }
         return 'antigravity';
@@ -631,6 +640,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
     const isChatGPT = activeProvider === 'chatgpt';
     const isAg2 = activeProvider === 'antigravity2';
     const isWin1 = activeProvider === 'win1';
+    const isChip = activeProvider === 'chip';
     const [ag2HostName, setAg2HostName] = useState<string>(`${defaultHostName} (AG 2)`);
     const [ag2Online, setAg2Online] = useState<boolean>(true);
     const [ag2Models, setAg2Models] = useState<CompanionModel[]>(DEFAULT_MODELS);
@@ -656,6 +666,22 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
     const [win1TargetProjectId, setWin1TargetProjectId] = useState<string>('default-cli-project');
     const [win1TargetProjectName, setWin1TargetProjectName] = useState<string>('CLI Project');
     const [pcActiveWin1Account, setPcActiveWin1Account] = useState<{
+        id?: string;
+        email?: string;
+        name?: string;
+        tier?: string;
+        source?: string;
+        online?: boolean;
+    } | null>(null);
+    const [chipHostName, setChipHostName] = useState<string>('CHIP');
+    const [chipOnline, setChipOnline] = useState<boolean>(false);
+    const [chipModels, setChipModels] = useState<CompanionModel[]>(DEFAULT_MODELS);
+    const [chipSelectedModel, setChipSelectedModel] = useState<CompanionModel>(DEFAULT_MODELS[0]);
+    const [chipPinnedConversations, setChipPinnedConversations] = useState<CompanionConversationItem[]>([]);
+    const [chipProjects, setChipProjects] = useState<CompanionProjectGroup[]>([]);
+    const [chipTargetProjectId, setChipTargetProjectId] = useState<string>('default-cli-project');
+    const [chipTargetProjectName, setChipTargetProjectName] = useState<string>('CLI Project');
+    const [pcActiveChipAccount, setPcActiveChipAccount] = useState<{
         id?: string;
         email?: string;
         name?: string;
@@ -750,6 +776,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
 
     // Active Conversation View State & Back/Forward History Stack
     const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+    const [swarmOpenSignal, setSwarmOpenSignal] = useState<number>(0);
     const [activeConversation, setActiveConversation] = useState<ConversationDetail | null>(null);
     const [isLoadingConversation, setIsLoadingConversation] = useState<boolean>(false);
     const [targetNewProjectId, setTargetNewProjectId] = useState<string>(defaultProjectId);
@@ -757,12 +784,12 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
     const [navHistory, setNavHistory] = useState<Array<string | null>>([null]);
     const [navIndex, setNavIndex] = useState<number>(0);
 
-    // Effective active lists & selections depending on activeProvider ('antigravity' | 'antigravity2' | 'win1' | 'chatgpt')
+    // Effective active lists & selections depending on activeProvider ('antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt')
     const CHATGPT_CLOUD_IDS = useMemo(() => new Set(['chatgpt-cloud-chat', 'chatgpt-cloud-sessions']), []);
-    const effectiveModels = isChatGPT ? chatgptModels : isAg2 ? ag2Models : isWin1 ? win1Models : models;
-    const effectiveSelectedModel = isChatGPT ? chatgptSelectedModel : isAg2 ? ag2SelectedModel : isWin1 ? win1SelectedModel : selectedModel;
+    const effectiveModels = isChatGPT ? chatgptModels : isAg2 ? ag2Models : isWin1 ? win1Models : isChip ? chipModels : models;
+    const effectiveSelectedModel = isChatGPT ? chatgptSelectedModel : isAg2 ? ag2SelectedModel : isWin1 ? win1SelectedModel : isChip ? chipSelectedModel : selectedModel;
     const effectivePinnedConversations = useMemo(() => {
-        if (!isChatGPT) return isAg2 ? ag2PinnedConversations : isWin1 ? win1PinnedConversations : pinnedConversations;
+        if (!isChatGPT) return isAg2 ? ag2PinnedConversations : isWin1 ? win1PinnedConversations : isChip ? chipPinnedConversations : pinnedConversations;
         if (chatgptSubTab === 'chat') {
             return chatgptPinnedConversations.filter(
                 c => c.sourceKind === 'chat' || CHATGPT_CLOUD_IDS.has(c.projectId)
@@ -771,9 +798,9 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         return chatgptPinnedConversations.filter(
             c => c.sourceKind !== 'chat' && !CHATGPT_CLOUD_IDS.has(c.projectId)
         );
-    }, [isChatGPT, isAg2, isWin1, pinnedConversations, ag2PinnedConversations, win1PinnedConversations, chatgptPinnedConversations, chatgptSubTab, CHATGPT_CLOUD_IDS]);
+    }, [isChatGPT, isAg2, isWin1, isChip, pinnedConversations, ag2PinnedConversations, win1PinnedConversations, chipPinnedConversations, chatgptPinnedConversations, chatgptSubTab, CHATGPT_CLOUD_IDS]);
     const effectiveProjects = useMemo(() => {
-        if (!isChatGPT) return isAg2 ? ag2Projects : isWin1 ? win1Projects : projects;
+        if (!isChatGPT) return isAg2 ? ag2Projects : isWin1 ? win1Projects : isChip ? chipProjects : projects;
         if (chatgptSubTab === 'chat') {
             return chatgptProjects.filter(
                 p =>
@@ -785,9 +812,9 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         return chatgptProjects.filter(
             p => !CHATGPT_CLOUD_IDS.has(p.id) && p.sourceKind !== 'chat'
         );
-    }, [isChatGPT, isAg2, isWin1, projects, ag2Projects, win1Projects, chatgptProjects, chatgptSubTab, CHATGPT_CLOUD_IDS]);
-    const effectiveTargetProjectId = isChatGPT ? chatgptTargetProjectId : isAg2 ? ag2TargetProjectId : isWin1 ? win1TargetProjectId : targetNewProjectId;
-    const effectiveTargetProjectName = isChatGPT ? chatgptTargetProjectName : isAg2 ? ag2TargetProjectName : isWin1 ? win1TargetProjectName : targetNewProjectName;
+    }, [isChatGPT, isAg2, isWin1, isChip, projects, ag2Projects, win1Projects, chipProjects, chatgptProjects, chatgptSubTab, CHATGPT_CLOUD_IDS]);
+    const effectiveTargetProjectId = isChatGPT ? chatgptTargetProjectId : isAg2 ? ag2TargetProjectId : isWin1 ? win1TargetProjectId : isChip ? chipTargetProjectId : targetNewProjectId;
+    const effectiveTargetProjectName = isChatGPT ? chatgptTargetProjectName : isAg2 ? ag2TargetProjectName : isWin1 ? win1TargetProjectName : isChip ? chipTargetProjectName : targetNewProjectName;
 
     const setEffectiveTargetProject = (pid: string, pname: string) => {
         if (isChatGPT) {
@@ -799,16 +826,20 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         } else if (isWin1) {
             setWin1TargetProjectId(pid);
             setWin1TargetProjectName(pname);
+        } else if (isChip) {
+            setChipTargetProjectId(pid);
+            setChipTargetProjectName(pname);
         } else {
             setTargetNewProjectId(pid);
             setTargetNewProjectName(pname);
         }
     };
 
-    const pcDefaultModelIdRef = useRef<{ antigravity: string; antigravity2: string; win1: string }>({
+    const pcDefaultModelIdRef = useRef<{ antigravity: string; antigravity2: string; win1: string; chip: string }>({
         antigravity: '',
         antigravity2: '',
-        win1: ''
+        win1: '',
+        chip: ''
     });
     const manualModelOverrideRef = useRef<
         Record<string, { cid: string | null; modelId: string; serverModelIdAtPick: string }>
@@ -840,7 +871,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             setChatgptSelectedModel(m);
             return;
         }
-        const provKey = activeProvider as 'antigravity' | 'antigravity2' | 'win1';
+        const provKey = activeProvider as 'antigravity' | 'antigravity2' | 'win1' | 'chip';
         const serverMid =
             (activeConversation?.id === activeConversationId ? activeConversation?.modelId : '') ||
             pcDefaultModelIdRef.current[provKey] ||
@@ -852,6 +883,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         };
         if (isAg2) setAg2SelectedModel(m);
         else if (isWin1) setWin1SelectedModel(m);
+        else if (isChip) setChipSelectedModel(m);
         else setSelectedModel(m);
     };
 
@@ -859,7 +891,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
     useEffect(() => {
         if (isChatGPT) return;
         if (!Array.isArray(effectiveModels) || effectiveModels.length === 0) return;
-        const provKey = activeProvider as 'antigravity' | 'antigravity2' | 'win1';
+        const provKey = activeProvider as 'antigravity' | 'antigravity2' | 'win1' | 'chip';
         const convMid =
             activeConversation && activeConversation.id === activeConversationId
                 ? String(activeConversation.modelId || '').trim()
@@ -887,20 +919,24 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             setAg2SelectedModel(prev => (prev.id === matched.id ? prev : matched));
         } else if (isWin1) {
             setWin1SelectedModel(prev => (prev.id === matched.id ? prev : matched));
+        } else if (isChip) {
+            setChipSelectedModel(prev => (prev.id === matched.id ? prev : matched));
         } else {
             setSelectedModel(prev => (prev.id === matched.id ? prev : matched));
         }
-    }, [activeProvider, activeConversationId, activeConversation?.id, activeConversation?.modelId, effectiveModels, isAg2, isWin1, isChatGPT]);
+    }, [activeProvider, activeConversationId, activeConversation?.id, activeConversation?.modelId, effectiveModels, isAg2, isWin1, isChip, isChatGPT]);
 
     const providerConvMemoryRef = useRef<{
         antigravity: { id: string | null; conv: ConversationDetail | null; nav: Array<string | null>; navIdx: number };
         antigravity2: { id: string | null; conv: ConversationDetail | null; nav: Array<string | null>; navIdx: number };
         win1: { id: string | null; conv: ConversationDetail | null; nav: Array<string | null>; navIdx: number };
+        chip: { id: string | null; conv: ConversationDetail | null; nav: Array<string | null>; navIdx: number };
         chatgpt: { id: string | null; conv: ConversationDetail | null; nav: Array<string | null>; navIdx: number };
     }>({
         antigravity: { id: null, conv: null, nav: [null], navIdx: 0 },
         antigravity2: { id: null, conv: null, nav: [null], navIdx: 0 },
         win1: { id: null, conv: null, nav: [null], navIdx: 0 },
+        chip: { id: null, conv: null, nav: [null], navIdx: 0 },
         chatgpt: { id: null, conv: null, nav: [null], navIdx: 0 }
     });
 
@@ -1018,12 +1054,12 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
     activeCidRef.current = activeConversationId;
 
     const handleSwitchProvider = useCallback(
-        (nextProvider: 'antigravity' | 'antigravity2' | 'win1' | 'chatgpt') => {
+        (nextProvider: 'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt') => {
             if (typeof window !== 'undefined') {
                 (window as any).__agRemoteActiveProvider = nextProvider;
                 try {
                     const url = new URL(window.location.href);
-                    if (nextProvider === 'chatgpt' || nextProvider === 'antigravity2' || nextProvider === 'win1') {
+                    if (nextProvider === 'chatgpt' || nextProvider === 'antigravity2' || nextProvider === 'win1' || nextProvider === 'chip') {
                         url.searchParams.set('provider', nextProvider);
                     } else {
                         url.searchParams.delete('provider');
@@ -1060,7 +1096,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         if (typeof window === 'undefined') return;
         const onExtSwitch = (e: Event) => {
             const detail = (e as CustomEvent).detail;
-            if (detail === 'chatgpt' || detail === 'antigravity' || detail === 'antigravity2' || detail === 'win1') {
+            if (detail === 'chatgpt' || detail === 'antigravity' || detail === 'antigravity2' || detail === 'win1' || detail === 'chip') {
                 handleSwitchProvider(detail);
             }
         };
@@ -1423,6 +1459,43 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 setWin1Projects(w1.projects);
             }
         }
+        if (data?.chip && typeof data.chip === 'object') {
+            const ch = data.chip;
+            if (ch.host?.name) setChipHostName(String(ch.host.name));
+            if (typeof ch.host?.online === 'boolean') setChipOnline(ch.host.online);
+            if (ch.activeAccount && typeof ch.activeAccount === 'object') {
+                setPcActiveChipAccount(ch.activeAccount);
+            } else {
+                setPcActiveChipAccount(null);
+            }
+            if (Array.isArray(ch.models) && ch.models.length > 0) {
+                const normChModels = normalizeModelList(ch.models);
+                const chDefId = String(ch.defaultModelId || normChModels[0]?.id || '').trim();
+                pcDefaultModelIdRef.current.chip = chDefId;
+                setChipModels(normChModels);
+                setChipSelectedModel(prev => {
+                    const ov = manualModelOverrideRef.current.chip;
+                    if (ov && ov.modelId) {
+                        const picked = normChModels.find(m => m.id === ov.modelId);
+                        if (picked) return picked;
+                    }
+                    const pcDef = chDefId ? normChModels.find(m => m.id === chDefId) : undefined;
+                    if (pcDef) return pcDef;
+                    return normChModels.find(m => m.id === prev.id) || normChModels[0];
+                });
+            }
+            if (Array.isArray(ch.pinnedConversations)) {
+                setChipPinnedConversations(ch.pinnedConversations);
+            }
+            if (Array.isArray(ch.projects)) {
+                setChipProjects(ch.projects);
+                const nonDefault = ch.projects.find((p: any) => p && p.id && p.id !== 'default-cli-project' && p.id !== 'outside-of-project' && (p.totalCount || 0) > 0);
+                if (nonDefault) {
+                    setChipTargetProjectId(prev => (prev === 'default-cli-project' ? String(nonDefault.id) : prev));
+                    setChipTargetProjectName(prev => (prev === 'CLI Project' ? String(nonDefault.name || nonDefault.id) : prev));
+                }
+            }
+        }
         if (data?.chatgpt) {
             const cg: ChatGPTOverviewData & { activeAccount?: any } = data.chatgpt;
             if (cg.activeAccount && typeof cg.activeAccount === 'object') {
@@ -1532,6 +1605,12 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         defaultHostLabel
     ]);
 
+    // Auto-refresh live RPC & ChatGPT quota whenever the Settings modal opens
+    useEffect(() => {
+        if (!settingsModalOpen) return;
+        fetchOverview(true);
+    }, [settingsModalOpen, fetchOverview]);
+
     const inFlightDetailRef = useRef<string | null>(null);
 
     const computeConversationSig = useCallback((d: ConversationDetail | null | undefined): string => {
@@ -1543,7 +1622,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         const lastTcStatus = tcs.length > 0 ? (tcs[tcs.length - 1]?.status || '') : '';
         const ts = d.turnState;
         const tsSig = ts ? `${ts.phase}:${ts.retryAttempt || 0}:${ts.maxRetries || 0}:${ts.lastError || ''}:${ts.queuedCount || 0}` : '';
-        const qpSig = (d.queuedPrompts || []).map(q => `${q.id}:${q.status}`).join(',');
+        const qpSig = (d.queuedPrompts || []).map(q => `${q.id}:${q.status}:${q.errorText || ''}`).join(',');
         return `${d.id}:${d.modelId || ''}:${d.status}:${d.isRunning}:${d.pinned}:${d.stepCount}:${msgs.length}:${last?.id || ''}:${last?.content?.length || 0}:${last?.thinking?.length || 0}:${tcs.length}:${lastTcOut}:${lastTcStatus}:${last?.completed ?? ''}:${tsSig}:${qpSig}`;
     }, []);
 
@@ -1919,13 +1998,15 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
 
     // Handle opening a conversation from Pinned, Projects list, or Deep Search
     const handleOpenConversation = (conv: CompanionConversationItem) => {
-        const targetProv: 'antigravity' | 'antigravity2' | 'win1' | 'chatgpt' =
+        const targetProv: 'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt' =
             conv.provider === 'chatgpt'
                 ? 'chatgpt'
                 : conv.provider === 'antigravity2'
                 ? 'antigravity2'
                 : conv.provider === 'win1'
                 ? 'win1'
+                : conv.provider === 'chip'
+                ? 'chip'
                 : activeProvider;
         if (targetProv !== activeProvider) {
             handleSwitchProvider(targetProv);
@@ -1939,6 +2020,9 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         } else if (targetProv === 'win1') {
             setWin1TargetProjectId(conv.projectId);
             setWin1TargetProjectName(conv.projectName);
+        } else if (targetProv === 'chip') {
+            setChipTargetProjectId(conv.projectId);
+            setChipTargetProjectName(conv.projectName);
         } else {
             setTargetNewProjectId(conv.projectId);
             setTargetNewProjectName(conv.projectName);
@@ -1958,6 +2042,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             setAg2Projects(clearUnread);
         } else if (targetProv === 'win1') {
             setWin1Projects(clearUnread);
+        } else if (targetProv === 'chip') {
+            setChipProjects(clearUnread);
         } else {
             setProjects(clearUnread);
         }
@@ -2230,6 +2316,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             ? 'Đã ghim vào Pinned Conversations (Antigravity 2)'
                             : isWin1
                             ? `Đã ghim vào Pinned Conversations (${win1HostName})`
+                            : isChip
+                            ? `Đã ghim vào Pinned Conversations (${chipHostName})`
                             : 'Đã ghim vào Pinned Conversations'
                         : 'Đã bỏ ghim hội thoại',
                     'success'
@@ -2318,11 +2406,15 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         if (!bytes || bytes <= 0) return '';
         if (bytes < 1024) return `${bytes} B`;
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+        if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+        return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
     };
+
+    const uploadFilesMapRef = useRef<Record<string, File>>({});
 
     const resolveMediaUrl = useCallback(
         (item: MediaAttachment): string => {
+            if (item.localObjectUrl) return item.localObjectUrl;
             if (item.dataUrl) return item.dataUrl;
             const rawUrl = item.url || '';
             if (!rawUrl) return '';
@@ -2349,21 +2441,244 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         [safeAuthToken, originUrl]
     );
 
+    const uploadLargeMediaChunked = useCallback(
+        async (file: File, attId: string, mimeType: string) => {
+            const totalSize = file.size;
+            const CHUNK_SIZE = totalSize >= 32 * 1024 * 1024 ? 8 * 1024 * 1024 : 4 * 1024 * 1024;
+            const totalChunks = Math.max(1, Math.ceil(totalSize / CHUNK_SIZE));
+            // Deterministic uploadId from file fingerprint so interrupted multi-GB uploads resume seamlessly
+            const sigInput = `${file.name || 'media'}|${totalSize}|${file.lastModified || 0}|${CHUNK_SIZE}`;
+            let h1 = 0x811c9dc5;
+            for (let i = 0; i < sigInput.length; i++) {
+                h1 ^= sigInput.charCodeAt(i);
+                h1 = Math.imul(h1, 0x01000193);
+            }
+            const uploadId = `up_${(h1 >>> 0).toString(16).padStart(8, '0')}_${totalSize}`;
+            const candidates = getCompanionBaseUrls();
+            let activeBase = candidates[0] || originUrl;
+
+            const updateItem = (patch: Partial<MediaAttachment>) => {
+                setAttachedMedia(prev => prev.map(m => (m.id === attId ? { ...m, ...patch } : m)));
+            };
+
+            try {
+                // Probe server for already-received chunks (resumable upload)
+                const receivedSet = new Set<number>();
+                for (const base of candidates) {
+                    try {
+                        const stResp = await fetch(
+                            `${base}/api/ag-companion/upload-media-status?uploadId=${encodeURIComponent(uploadId)}`,
+                            {
+                                headers: { Authorization: `Bearer ${safeAuthToken}` },
+                                signal: AbortSignal.timeout(8000)
+                            }
+                        );
+                        const stJson = await stResp.json().catch(() => null);
+                        if (stResp.ok && stJson && stJson.ok) {
+                            activeBase = base;
+                            if (stJson.completed && stJson.uploadedPath) {
+                                delete uploadFilesMapRef.current[attId];
+                                updateItem({
+                                    uploadedPath: String(stJson.uploadedPath),
+                                    uri: String(stJson.uri || stJson.uploadedPath),
+                                    url: String(stJson.url || ''),
+                                    uploadProgress: 100,
+                                    uploadError: undefined
+                                });
+                                return;
+                            }
+                            if (Array.isArray(stJson.receivedChunks)) {
+                                for (const idx of stJson.receivedChunks) {
+                                    if (typeof idx === 'number' && idx >= 0 && idx < totalChunks) {
+                                        receivedSet.add(idx);
+                                    }
+                                }
+                            }
+                            break;
+                        }
+                    } catch {
+                        // Try next base candidate
+                    }
+                }
+
+                if (receivedSet.size > 0) {
+                    const resumePct = Math.min(99, Math.round((receivedSet.size / totalChunks) * 100));
+                    updateItem({ uploadProgress: resumePct, uploadError: undefined });
+                }
+
+                let finalResult: any = null;
+                let completedChunks = receivedSet.size;
+                for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+                    if (receivedSet.has(chunkIndex)) {
+                        continue;
+                    }
+                    const start = chunkIndex * CHUNK_SIZE;
+                    const end = Math.min(totalSize, start + CHUNK_SIZE);
+                    const slice = file.slice(start, end);
+                    const qs = new URLSearchParams({
+                        uploadId,
+                        chunkIndex: String(chunkIndex),
+                        totalChunks: String(totalChunks),
+                        chunkSize: String(CHUNK_SIZE),
+                        offset: String(start),
+                        fileName: file.name || 'media.bin',
+                        mimeType: mimeType || 'application/octet-stream',
+                        totalSize: String(totalSize)
+                    }).toString();
+
+                    let chunkOk = false;
+                    let lastErr = '';
+                    const basesToTry = [activeBase, ...candidates.filter(b => b !== activeBase)];
+
+                    for (const base of basesToTry) {
+                        for (let attempt = 0; attempt < 3; attempt++) {
+                            try {
+                                const resp = await fetch(`${base}/api/ag-companion/upload-media-chunk?${qs}`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/octet-stream',
+                                        Authorization: `Bearer ${safeAuthToken}`
+                                    },
+                                    body: slice,
+                                    signal: AbortSignal.timeout(90000)
+                                });
+                                const resJson = await resp.json().catch(() => ({}));
+                                if (resp.ok && resJson && resJson.ok) {
+                                    activeBase = base;
+                                    finalResult = resJson;
+                                    chunkOk = true;
+                                    break;
+                                }
+                                lastErr = resJson?.error || `HTTP ${resp.status}`;
+                                if (resp.status === 401 || resp.status === 403 || resp.status === 413 || resp.status === 400) {
+                                    break;
+                                }
+                            } catch (err: any) {
+                                lastErr = err?.message || 'Lỗi kết nối tải lên';
+                            }
+                            if (attempt < 2) {
+                                await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+                            }
+                        }
+                        if (chunkOk) break;
+                    }
+
+                    if (!chunkOk) {
+                        throw new Error(lastErr || `Không tải được mảnh ${chunkIndex + 1}/${totalChunks}`);
+                    }
+                    completedChunks += 1;
+                    const pct = Math.min(99, Math.round((completedChunks / totalChunks) * 100));
+                    updateItem({ uploadProgress: pct, uploadError: undefined });
+                }
+
+                if (!finalResult || !finalResult.uploadedPath) {
+                    // Fallback status check if the very last chunk had already been persisted earlier
+                    const stResp = await fetch(
+                        `${activeBase}/api/ag-companion/upload-media-status?uploadId=${encodeURIComponent(uploadId)}`,
+                        {
+                            headers: { Authorization: `Bearer ${safeAuthToken}` },
+                            signal: AbortSignal.timeout(8000)
+                        }
+                    );
+                    const stJson = await stResp.json().catch(() => null);
+                    if (stResp.ok && stJson && stJson.completed && stJson.uploadedPath) {
+                        finalResult = stJson;
+                    }
+                }
+                if (!finalResult || !finalResult.uploadedPath) {
+                    throw new Error('Máy tính không trả về đường dẫn file đã tải lên');
+                }
+                delete uploadFilesMapRef.current[attId];
+                updateItem({
+                    uploadedPath: String(finalResult.uploadedPath),
+                    uri: String(finalResult.uri || finalResult.uploadedPath),
+                    url: String(finalResult.url || ''),
+                    uploadProgress: 100,
+                    uploadError: undefined
+                });
+            } catch (err: any) {
+                const msg = err?.message || 'Lỗi tải video/file lên máy tính';
+                updateItem({ uploadError: msg, uploadProgress: undefined });
+                onToast(`Tải "${file.name}" tạm dừng (${msg}). Bấm "Thử tiếp" để tải tiếp từ chỗ đứt.`, 'error');
+            }
+        },
+        [getCompanionBaseUrls, originUrl, safeAuthToken, onToast]
+    );
+
     const handleFilesSelected = useCallback(
         (fileList: FileList | File[] | null) => {
             if (!fileList) return;
             const files = Array.from(fileList);
             if (files.length === 0) return;
+            const maxAllowedBytes = isSystemOwner ? 4 * 1024 * 1024 * 1024 : 25 * 1024 * 1024;
+            const maxAllowedLabel = isSystemOwner ? '4GB' : '25MB';
             files.slice(0, 10).forEach(file => {
-                if (file.size > 40 * 1024 * 1024) {
-                    onToast(`File "${file.name}" vượt quá giới hạn 40MB`, 'error');
+                if (file.size > maxAllowedBytes) {
+                    onToast(`File "${file.name}" vượt quá giới hạn ${maxAllowedLabel}`, 'error');
                     return;
                 }
+                const lowerName = (file.name || '').toLowerCase();
+                const inferredMime =
+                    (file.type || '').toLowerCase() ||
+                    (lowerName.endsWith('.mov')
+                        ? 'video/quicktime'
+                        : lowerName.endsWith('.mp4') || lowerName.endsWith('.m4v')
+                        ? 'video/mp4'
+                        : lowerName.endsWith('.webm')
+                        ? 'video/webm'
+                        : 'application/octet-stream');
+
+                const isCompressibleImage =
+                    inferredMime === 'image/png' ||
+                    inferredMime === 'image/jpeg' ||
+                    inferredMime === 'image/jpg' ||
+                    inferredMime === 'image/webp';
+
+                // Compress phone photos (jpeg/png/webp) via canvas first (~300-600KB) so sending multiple
+                // photos stays instant. Only stream via chunked upload for videos, audio, or non-compressible
+                // files > 2MB (or huge raw images > 15MB).
+                const shouldUseChunkedUpload =
+                    isSystemOwner &&
+                    (inferredMime.startsWith('video/') ||
+                        inferredMime.startsWith('audio/') ||
+                        (!isCompressibleImage && file.size > 2 * 1024 * 1024) ||
+                        file.size > 15 * 1024 * 1024);
+
+                if (shouldUseChunkedUpload) {
+                    const attId = `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                    uploadFilesMapRef.current[attId] = file;
+                    if (file.size > 100 * 1024 * 1024) {
+                        onToast(
+                            `Đang tải video lớn (${formatFileSize(file.size)}) theo từng mảnh về máy tính — nên giữ sáng màn hình đến khi đủ 100%`,
+                            'info'
+                        );
+                    }
+                    let localObjUrl = '';
+                    try {
+                        localObjUrl = URL.createObjectURL(file);
+                    } catch {
+                        localObjUrl = '';
+                    }
+                    setAttachedMedia(prev => [
+                        ...prev,
+                        {
+                            id: attId,
+                            name: file.name || 'media',
+                            mimeType: inferredMime,
+                            localObjectUrl: localObjUrl || undefined,
+                            size: file.size,
+                            uploadProgress: 0
+                        }
+                    ]);
+                    void uploadLargeMediaChunked(file, attId, inferredMime);
+                    return;
+                }
+
                 const reader = new FileReader();
                 reader.onload = () => {
                     const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
                     if (!rawDataUrl) return;
-                    const mime = (file.type || 'application/octet-stream').toLowerCase();
+                    const mime = inferredMime;
                     const isCompressibleImage =
                         (mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/webp') &&
                         file.size > 600 * 1024;
@@ -2373,7 +2688,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             {
                                 id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
                                 name: file.name || 'media',
-                                mimeType: file.type || 'application/octet-stream',
+                                mimeType: inferredMime,
                                 dataUrl: rawDataUrl,
                                 size: file.size
                             }
@@ -2424,7 +2739,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             {
                                 id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
                                 name: file.name || 'media',
-                                mimeType: file.type || 'application/octet-stream',
+                                mimeType: inferredMime,
                                 dataUrl: rawDataUrl,
                                 size: file.size
                             }
@@ -2436,7 +2751,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             {
                                 id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
                                 name: file.name || 'media',
-                                mimeType: file.type || 'application/octet-stream',
+                                mimeType: inferredMime,
                                 dataUrl: rawDataUrl,
                                 size: file.size
                             }
@@ -2447,7 +2762,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 reader.readAsDataURL(file);
             });
         },
-        [onToast]
+        [isSystemOwner, onToast, uploadLargeMediaChunked]
     );
 
     const handlePasteMedia = useCallback(
@@ -2676,6 +2991,21 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         const text = promptText.trim();
         const mediaToSend = [...attachedMedia];
         if ((!text && mediaToSend.length === 0) || isSubmitting || isSubmittingRef.current) return;
+        const stillUploading = mediaToSend.find(
+            m => typeof m.uploadProgress === 'number' && m.uploadProgress < 100 && !m.uploadError
+        );
+        if (stillUploading) {
+            onToast(
+                `Đang tải "${stillUploading.name}" lên (${stillUploading.uploadProgress}%), vui lòng chờ hoàn tất rồi gửi`,
+                'info'
+            );
+            return;
+        }
+        const failedUpload = mediaToSend.find(m => Boolean(m.uploadError));
+        if (failedUpload) {
+            onToast(`File "${failedUpload.name}" tải lên bị lỗi (${failedUpload.uploadError}). Hãy xóa và chọn lại.`, 'error');
+            return;
+        }
         isSubmittingRef.current = true;
 
         setPromptText('');
@@ -2696,12 +3026,21 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             ? text.split('\n')[0].slice(0, 70)
             : `Đính kèm: ${mediaToSend.map(m => m.name).join(', ').slice(0, 55)}`;
 
-        const payloadMedia = mediaToSend.map(m => ({
-            name: m.name,
-            mimeType: m.mimeType,
-            dataUrl: m.dataUrl,
-            size: m.size
-        }));
+        const payloadMedia = mediaToSend.map(m =>
+            m.uploadedPath
+                ? {
+                      name: m.name,
+                      mimeType: m.mimeType,
+                      uploadedPath: m.uploadedPath,
+                      size: m.size
+                  }
+                : {
+                      name: m.name,
+                      mimeType: m.mimeType,
+                      dataUrl: m.dataUrl,
+                      size: m.size
+                  }
+        );
 
         // Case 1: Inside an existing conversation -> send follow-up via SendUserCascadeMessage or queue if busy
         if (activeConversationId && !activeConversationId.startsWith('pending_')) {
@@ -2767,7 +3106,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                     text,
                     media: payloadMedia,
                     model: effectiveSelectedModel.id,
-                    app: isChatGPT ? 'chatgpt' : isAg2 ? 'acct2' : isWin1 ? 'win1' : selectedHostId
+                    app: isChatGPT ? 'chatgpt' : isAg2 ? 'acct2' : isWin1 ? 'win1' : isChip ? 'chip' : selectedHostId
                 });
                 if (res && res.ok === true && !res.memberUseCloudStream) {
                     delete manualModelOverrideRef.current[activeProvider];
@@ -2822,6 +3161,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                 ? 'Không gửi được tin nhắn tới Antigravity 2 (acct2) trên PC'
                                 : isWin1
                                 ? `Không gửi được tin nhắn tới ${win1HostName}`
+                                : isChip
+                                ? `Không gửi được tin nhắn tới ${chipHostName}`
                                 : 'Không gửi được tin nhắn tới Antigravity trên PC'),
                         'error'
                     );
@@ -2895,7 +3236,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             const data = await dispatchCompanionCommand('new', {
                 cmdId: newCmdId,
                 provider: activeProvider,
-                app: isChatGPT ? 'chatgpt' : isAg2 ? 'acct2' : isWin1 ? 'win1' : selectedHostId,
+                app: isChatGPT ? 'chatgpt' : isAg2 ? 'acct2' : isWin1 ? 'win1' : isChip ? 'chip' : selectedHostId,
                 projectId: effectiveTargetProjectId,
                 prompt: text,
                 media: payloadMedia,
@@ -2939,6 +3280,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             ? 'Không tạo được phiên mới trên Antigravity 2 (acct2)'
                             : isWin1
                             ? `Không tạo được phiên mới trên ${win1HostName}`
+                            : isChip
+                            ? `Không tạo được phiên mới trên ${chipHostName}`
                             : 'Không tạo được phiên mới trên Antigravity PC'),
                     'error'
                 );
@@ -3011,7 +3354,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 const res = await dispatchCompanionCommand('cancel', {
                     conversationId: activeConversationId,
                     provider: activeProvider,
-                    app: isChatGPT ? 'chatgpt' : isAg2 ? 'acct2' : isWin1 ? 'win1' : selectedHostId
+                    app: isChatGPT ? 'chatgpt' : isAg2 ? 'acct2' : isWin1 ? 'win1' : isChip ? 'chip' : selectedHostId
                 });
                 fetchOverview(true);
                 await fetchConversationDetail(activeConversationId, true);
@@ -3095,7 +3438,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
 
     const formatAiTierBadge = (
         rawTier?: string,
-        provider: 'antigravity' | 'antigravity2' | 'win1' | 'chatgpt' = 'antigravity'
+        provider: 'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt' = 'antigravity'
     ): string => {
         const t = String(rawTier || '').trim().toUpperCase();
         if (!t) return '';
@@ -3165,7 +3508,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                     email,
                     name: name || email,
                     tier,
-                    source: pcActiveAgAccount.source || 'Live PC'
+                    source: pcActiveAgAccount.source || 'Live PC',
+                    portalAccount: portalMatch || null
                 };
             }
         }
@@ -3185,7 +3529,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 email: curPortalAcc.email || '',
                 name,
                 tier,
-                source: 'Kho AIHOT'
+                source: 'Kho AIHOT',
+                portalAccount: curPortalAcc
             };
         }
         return null;
@@ -3211,7 +3556,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 name: name || email,
                 tier,
                 source: pcActiveAg2Account.source || 'WinCred acct2',
-                online: Boolean(pcActiveAg2Account.online)
+                online: Boolean(pcActiveAg2Account.online),
+                portalAccount: portalMatch || null
             };
         }
         return null;
@@ -3241,11 +3587,43 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 name: name || win1HostName,
                 tier,
                 source: pcActiveWin1Account.source || `${win1HostName} (@win1)`,
-                online: Boolean(pcActiveWin1Account.online ?? win1Online)
+                online: Boolean(pcActiveWin1Account.online ?? win1Online),
+                portalAccount: portalMatch || null
             };
         }
         return null;
     }, [isSystemOwner, pcActiveWin1Account, win1Online, win1HostName, findMatchedPortalAccount]);
+
+    const resolvedActiveChipAccount = useMemo(() => {
+        if (
+            isSystemOwner &&
+            pcActiveChipAccount &&
+            (pcActiveChipAccount.email || pcActiveChipAccount.name || pcActiveChipAccount.id || chipOnline)
+        ) {
+            const portalMatch = findMatchedPortalAccount(pcActiveChipAccount.id, pcActiveChipAccount.email);
+            const email = String(pcActiveChipAccount.email || portalMatch?.email || '').trim();
+            const rawBridgeName = !isUuidLike(pcActiveChipAccount.name) ? String(pcActiveChipAccount.name || '').trim() : '';
+            const name = String(
+                portalMatch?.custom_label || rawBridgeName || portalMatch?.name || (email ? email.split('@')[0] : '') || chipHostName
+            ).trim();
+            let tier = String(
+                pcActiveChipAccount.tier || portalMatch?.subscription_tier || portalMatch?.quota?.subscription_tier || ''
+            )
+                .trim()
+                .toUpperCase();
+            if (!tier && /\bULTRA\b/i.test(name)) tier = 'ULTRA';
+            return {
+                id: String(pcActiveChipAccount.id || portalMatch?.id || 'chip'),
+                email,
+                name: name || chipHostName,
+                tier,
+                source: pcActiveChipAccount.source || `${chipHostName} (@chip)`,
+                online: Boolean(pcActiveChipAccount.online ?? chipOnline),
+                portalAccount: portalMatch || null
+            };
+        }
+        return null;
+    }, [isSystemOwner, pcActiveChipAccount, chipOnline, chipHostName, findMatchedPortalAccount]);
 
     const resolvedActiveChatgptAccount = useMemo(() => {
         if (
@@ -3304,7 +3682,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             rawName: string,
             rawEmail: string,
             rawTier: string,
-            provider: 'antigravity' | 'antigravity2' | 'win1' | 'chatgpt',
+            provider: 'antigravity' | 'antigravity2' | 'win1' | 'chip' | 'chatgpt',
             fallbackName: string,
             fallbackInitials: string,
             fallbackBadge: string
@@ -3325,6 +3703,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                     ? 'bg-[#10a37f]'
                     : provider === 'win1'
                     ? 'bg-[#0891b2]'
+                    : provider === 'chip'
+                    ? 'bg-[#d97706]'
                     : provider === 'antigravity2'
                     ? isUltra
                         ? 'bg-[#6d28d9]'
@@ -3337,6 +3717,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                     ? 'bg-[#e6f7f1] text-[#0b7a5d]'
                     : provider === 'win1'
                     ? 'bg-[#e0f2fe] text-[#0369a1]'
+                    : provider === 'chip'
+                    ? 'bg-[#fef3c7] text-[#b45309]'
                     : provider === 'antigravity2'
                     ? isUltra
                         ? 'bg-[#f3e8ff] text-[#6d28d9]'
@@ -3398,6 +3780,19 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 'AG 3'
             );
         }
+        if (activeProvider === 'chip') {
+            if (!resolvedActiveChipAccount) return null;
+            return buildHeaderIdentity(
+                `AG4 · ${chipHostName}`,
+                resolvedActiveChipAccount.name || chipHostName,
+                resolvedActiveChipAccount.email || '',
+                resolvedActiveChipAccount.tier || '',
+                'chip',
+                `AG4 · ${chipHostName}`,
+                'A4',
+                'AG 4'
+            );
+        }
         if (!resolvedActiveAgAccount) return null;
         return buildHeaderIdentity(
             'AG1 · Antigravity',
@@ -3415,6 +3810,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         resolvedActiveAg2Account,
         resolvedActiveWin1Account,
         win1HostName,
+        resolvedActiveChipAccount,
+        chipHostName,
         resolvedActiveChatgptAccount,
         formatLoginEmail
     ]);
@@ -3809,13 +4206,33 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
             if (cleanUrl.startsWith('file://') || cleanUrl.startsWith('conversation://')) {
                 return `\u0001FILE:${cleanLabel}|${cleanUrl}\u0002`;
             }
+            if (/^sidecar:\/\/swarm\//i.test(cleanUrl)) {
+                return `\u0001SWARM:${cleanLabel}\u0002`;
+            }
             return `\`${cleanLabel}\``;
         });
 
         const parts = normalized.split(
-            /(\u0001LINK:[^\u0002]+\u0002|\u0001FILE:[^\u0002]+\u0002|\*\*`[^`]+`\*\*|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g
+            /(\u0001LINK:[^\u0002]+\u0002|\u0001FILE:[^\u0002]+\u0002|\u0001SWARM:[^\u0002]*\u0002|\*\*`[^`]+`\*\*|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g
         );
         return parts.map((part, i) => {
+            if (part.startsWith('\u0001SWARM:') && part.endsWith('\u0002')) {
+                return (
+                    <button
+                        key={i}
+                        type="button"
+                        onClick={() => setSwarmOpenSignal(n => n + 1)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[13px] font-medium cursor-pointer ${
+                            isLight
+                                ? 'border-[#c6dafc] bg-[#e8f0fe] text-[#1967d2] hover:bg-[#d2e3fc]'
+                                : 'border-[#8ab4f8]/40 bg-[#8ab4f8]/15 text-[#8ab4f8] hover:bg-[#8ab4f8]/25'
+                        }`}
+                        title="Mở bảng Swarm ngay trên web (phía trên khung chat)"
+                    >
+                        Mở bảng Swarm trên web
+                    </button>
+                );
+            }
             if (part.startsWith('\u0001LINK:') && part.endsWith('\u0002')) {
                 const inner = part.slice(6, -1);
                 const sepIdx = inner.indexOf('|');
@@ -4526,7 +4943,11 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                 }`}
                             >
                                 <Clock className="w-3.5 h-3.5 shrink-0" />
-                                <span>Đang chờ lượt cũ kết thúc (#{idx + 1})</span>
+                                <span>
+                                    {qp.status === 'dispatching'
+                                        ? `Đang chuyển prompt vào phiên (#${idx + 1})...`
+                                        : `Đang chờ lượt cũ kết thúc (#${idx + 1})`}
+                                </span>
                             </div>
                             <button
                                 type="button"
@@ -4544,6 +4965,17 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                 <X className="w-3.5 h-3.5" />
                             </button>
                         </div>
+                        {qp.errorText && (
+                            <div
+                                className={`text-xs rounded-lg px-2.5 py-1.5 break-words ${
+                                    isLight
+                                        ? 'bg-[#fce8e6] text-[#a50e0e] border border-[#f2b8b5]'
+                                        : 'bg-[#361d1d] text-[#f6aea9] border border-[#6e3333]'
+                                }`}
+                            >
+                                Tạm hoãn do lỗi gửi: {qp.errorText}
+                            </div>
+                        )}
                         {qp.content && (
                             <div className="text-[13.5px] leading-relaxed whitespace-pre-wrap break-words">
                                 {qp.content}
@@ -4620,13 +5052,41 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                 <div className="w-16 h-16 relative">
                                     <img src={srcUrl} alt={att.name} className="w-full h-full object-cover" />
                                 </div>
-                            ) : isVid && srcUrl ? (
-                                <div className="w-20 h-16 relative flex flex-col items-center justify-center bg-black/80 text-white p-1">
-                                    <Film className="w-5 h-5 text-[#8ab4f8]" />
-                                    <span className="text-xs truncate max-w-[70px] mt-1">{att.name}</span>
+                            ) : isVid ? (
+                                <div className="w-28 h-16 relative flex flex-col items-center justify-center bg-black/85 text-white px-2 py-1">
+                                    <Film className="w-4 h-4 text-[#8ab4f8] shrink-0" />
+                                    <span className="text-xs truncate max-w-[96px] mt-0.5">{att.name}</span>
+                                    {typeof att.uploadProgress === 'number' && att.uploadProgress < 100 && !att.uploadError ? (
+                                        <span className="text-xs text-[#8ab4f8] font-medium tabular-nums">
+                                            {att.uploadProgress}%
+                                        </span>
+                                    ) : att.uploadError ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const f = att.id ? uploadFilesMapRef.current[att.id] : undefined;
+                                                if (f && att.id) {
+                                                    setAttachedMedia(prev =>
+                                                        prev.map(m =>
+                                                            m.id === att.id
+                                                                ? { ...m, uploadError: undefined, uploadProgress: 0 }
+                                                                : m
+                                                        )
+                                                    );
+                                                    void uploadLargeMediaChunked(f, att.id, att.mimeType);
+                                                }
+                                            }}
+                                            className="text-xs text-[#f28b82] underline font-medium"
+                                            title={att.uploadError}
+                                        >
+                                            Thử tiếp
+                                        </button>
+                                    ) : att.size ? (
+                                        <span className="text-xs text-white/70 tabular-nums">{formatFileSize(att.size)}</span>
+                                    ) : null}
                                 </div>
                             ) : (
-                                <div className="h-14 px-3 flex items-center gap-2 max-w-[200px]">
+                                <div className="h-14 px-3 flex items-center gap-2 max-w-[220px]">
                                     {isAud ? (
                                         <Music className="w-4 h-4 text-[#ec407a] shrink-0" />
                                     ) : (
@@ -4640,8 +5100,33 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         >
                                             {att.name}
                                         </div>
-                                        {att.size ? (
-                                            <div className="text-xs text-[#8e8e8e]">
+                                        {typeof att.uploadProgress === 'number' && att.uploadProgress < 100 && !att.uploadError ? (
+                                            <div className="text-xs text-[#8ab4f8] font-medium tabular-nums">
+                                                Đang tải {att.uploadProgress}%
+                                            </div>
+                                        ) : att.uploadError ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const f = att.id ? uploadFilesMapRef.current[att.id] : undefined;
+                                                    if (f && att.id) {
+                                                        setAttachedMedia(prev =>
+                                                            prev.map(m =>
+                                                                m.id === att.id
+                                                                    ? { ...m, uploadError: undefined, uploadProgress: 0 }
+                                                                    : m
+                                                            )
+                                                        );
+                                                        void uploadLargeMediaChunked(f, att.id, att.mimeType);
+                                                    }
+                                                }}
+                                                className="text-xs text-[#f28b82] underline font-medium"
+                                                title={att.uploadError}
+                                            >
+                                                Thử tiếp
+                                            </button>
+                                        ) : att.size ? (
+                                            <div className="text-xs text-[#8e8e8e] tabular-nums">
                                                 {formatFileSize(att.size)}
                                             </div>
                                         ) : null}
@@ -4650,7 +5135,17 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             )}
                             <button
                                 type="button"
-                                onClick={() => setAttachedMedia(prev => prev.filter((_, idx) => idx !== i))}
+                                onClick={() => {
+                                    if (att.id) {
+                                        delete uploadFilesMapRef.current[att.id];
+                                    }
+                                    if (att.localObjectUrl) {
+                                        try {
+                                            URL.revokeObjectURL(att.localObjectUrl);
+                                        } catch {}
+                                    }
+                                    setAttachedMedia(prev => prev.filter((_, idx) => idx !== i));
+                                }}
                                 title="Xóa đính kèm"
                                 className="absolute top-1 right-1 bg-black/75 hover:bg-black rounded-full p-0.5 text-white shadow"
                             >
@@ -4704,12 +5199,32 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                         );
                     }
                     if (mime.startsWith('video/')) {
+                        const videoSrc =
+                            src.startsWith('blob:') || src.startsWith('data:') || src.includes('#')
+                                ? src
+                                : `${src}#t=0.001`;
                         return (
                             <div
                                 key={`${msg.id}_med_${idx}`}
-                                className="rounded-xl overflow-hidden border border-black/15 max-w-[320px] bg-black"
+                                className={`rounded-xl overflow-hidden border max-w-[320px] ${
+                                    isLight ? 'border-black/15 bg-black' : 'border-white/15 bg-black'
+                                }`}
                             >
-                                <video src={src} controls preload="metadata" className="max-w-full max-h-[240px]" />
+                                <video
+                                    src={videoSrc}
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                    className="max-w-full max-h-[240px] bg-black block"
+                                />
+                                <div className="px-2.5 py-1.5 bg-black/80 text-white/85 text-xs flex items-center justify-between gap-2">
+                                    <span className="truncate">{att.name || 'video'}</span>
+                                    {att.size ? (
+                                        <span className="shrink-0 text-white/65 tabular-nums">
+                                            {formatFileSize(att.size)}
+                                        </span>
+                                    ) : null}
+                                </div>
                             </div>
                         );
                     }
@@ -5299,6 +5814,31 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
 
     const searchActive = searchTokens.length > 0;
 
+    // Bảng Swarm chỉ có với Antigravity chạy trên PC chủ (cầu nối đọc thư mục brain cục bộ, chỉ Chủ hệ thống xem được).
+    const swarmPanelEnabled = isSystemOwner && !isChatGPT && !isWin1 && !isChip;
+    const swarmRecheckKey = useMemo(() => {
+        const msgs = activeConversation?.messages;
+        if (!swarmPanelEnabled || !msgs || msgs.length === 0) return '';
+        const tail = msgs.slice(-30);
+        const mentions = tail.some(m => /swarm/i.test(m.content || ''));
+        return mentions ? `${activeConversation?.id || ''}:${msgs.length}` : '';
+    }, [swarmPanelEnabled, activeConversation?.id, activeConversation?.messages]);
+
+    const renderSwarmBoardPanel = (isLight: boolean) => {
+        if (!swarmPanelEnabled || !activeConversationId) return null;
+        return (
+            <SwarmBoardPanel
+                cid={activeConversationId}
+                isLight={isLight}
+                authToken={safeAuthToken}
+                getBaseUrls={getCompanionBaseUrls}
+                recheckKey={swarmRecheckKey}
+                openSignal={swarmOpenSignal}
+                onOpenConversation={cid => navigateToConversation(cid)}
+            />
+        );
+    };
+
     const renderInConvSearchBar = (isLight: boolean) => {
         if (!inConvSearchOpen && !inConvSearchQuery.trim()) return null;
         return (
@@ -5602,6 +6142,32 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
 
                     <button
                         type="button"
+                        onClick={() => handleSwitchProvider('chip')}
+                        className={`justify-center px-3 py-1.5 md:py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                            isChip
+                                ? 'bg-[#d97706] text-white border border-[#d97706] md:bg-[#b45309] md:border-[#b45309] shadow-xs'
+                                : 'text-[#9e9e9e] hover:text-white md:text-[#5f6368] md:hover:text-[#1f1f1f] hover:bg-white/5 md:hover:bg-black/[0.04]'
+                        }`}
+                    >
+                        <img
+                            src="/icons/dopamine-3d/sb_pc_monitor.png"
+                            alt=""
+                            className="w-4 h-4 shrink-0 object-contain"
+                        />
+                        <span>AG4 · {chipHostName}</span>
+                        <span
+                            className={`px-1.5 py-0.2 rounded-full text-xs font-semibold tabular-nums ${
+                                isChip
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-white/10 text-[#9e9e9e] md:bg-black/[0.06] md:text-[#6e6e6e]'
+                            }`}
+                        >
+                            {chipProjects.reduce((acc, p) => acc + (p.totalCount || 0), 0)}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
                         onClick={() => handleSwitchProvider('chatgpt')}
                         className={`justify-center px-3 py-1.5 md:py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                             isChatGPT
@@ -5662,12 +6228,14 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
 
                     <span
                         className={`hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ${
-                            isWin1 && !win1Online ? 'bg-amber-50 text-amber-800' : 'bg-[#e6f4ea] text-[#137333]'
+                            (isWin1 && !win1Online) || (isChip && !chipOnline)
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-[#e6f4ea] text-[#137333]'
                         }`}
                     >
                         <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                                isWin1 && !win1Online ? 'bg-amber-500' : 'bg-[#137333]'
+                                (isWin1 && !win1Online) || (isChip && !chipOnline) ? 'bg-amber-500' : 'bg-[#137333]'
                             }`}
                         />
                         {isChatGPT
@@ -5676,6 +6244,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             ? 'Đồng bộ Antigravity 2 (acct2)'
                             : isWin1
                             ? `Đồng bộ ${win1HostName} (${win1Online ? 'Online' : 'Offline'})`
+                            : isChip
+                            ? `Đồng bộ ${chipHostName} (${chipOnline ? 'Online' : 'Offline'})`
                             : 'Đồng bộ Antigravity PC'}
                     </span>
                 </div>
@@ -6078,6 +6648,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                             { id: 'antigravity', label: 'Antigravity' },
                                                             { id: 'antigravity2', label: 'Antigravity 2' },
                                                             { id: 'win1', label: win1HostName },
+                                                            { id: 'chip', label: chipHostName },
                                                             { id: 'chatgpt', label: 'ChatGPT PC' },
                                                         ] as const
                                                     )
@@ -6113,13 +6684,17 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                 ? win1Online
                                                     ? 'bg-[#2e7d32]'
                                                     : 'bg-[#fbbc04]'
+                                                : isChip
+                                                ? chipOnline
+                                                    ? 'bg-[#2e7d32]'
+                                                    : 'bg-[#fbbc04]'
                                                 : wsLiveConnected
                                                 ? 'bg-[#2e7d32]'
                                                 : 'bg-[#fbbc04]'
                                         }`}
                                     />
                                     <span className="text-[12.5px] font-medium text-[#1f1f1f] truncate">
-                                        {isChatGPT ? 'ChatGPT PC (.codex)' : isAg2 ? ag2HostName : isWin1 ? win1HostName : hostName}
+                                        {isChatGPT ? 'ChatGPT PC (.codex)' : isAg2 ? ag2HostName : isWin1 ? win1HostName : isChip ? chipHostName : hostName}
                                     </span>
                                 </div>
                                 <ChevronDown className="w-3.5 h-3.5 text-[#6e6e6e] shrink-0" />
@@ -6415,6 +6990,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                             ? 'Select Antigravity 2 Project'
                                                             : isWin1
                                                             ? `Select ${win1HostName} Project`
+                                                            : isChip
+                                                            ? `Select ${chipHostName} Project`
                                                             : 'Select Workspace Project'}
                                                     </div>
                                                     {effectiveProjects.map(p => (
@@ -6600,6 +7177,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                     ) : (
                         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
                             {renderInConvSearchBar(true)}
+                            {renderSwarmBoardPanel(true)}
                             <div ref={desktopScrollContainerRef} className="flex-1 overflow-y-auto px-6 py-4 select-text">
                                 <div className="max-w-[740px] mx-auto space-y-5 pb-6">
                                     {isLoadingConversation && !activeConversation ? (
@@ -6674,13 +7252,17 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                     ? win1Online
                                                         ? 'bg-[#689f38]'
                                                         : 'bg-[#fbbc04]'
+                                                    : isChip
+                                                    ? chipOnline
+                                                        ? 'bg-[#689f38]'
+                                                        : 'bg-[#fbbc04]'
                                                     : wsLiveConnected
                                                     ? 'bg-[#689f38]'
                                                     : 'bg-[#fbbc04]'
                                             }`}
                                         />
                                         <span className="text-[13.5px] text-[#e3e3e3] truncate font-normal tracking-tight">
-                                            {isChatGPT ? 'ChatGPT PC (.codex)' : isAg2 ? ag2HostName : isWin1 ? win1HostName : hostName}
+                                            {isChatGPT ? 'ChatGPT PC (.codex)' : isAg2 ? ag2HostName : isWin1 ? win1HostName : isChip ? chipHostName : hostName}
                                         </span>
                                     </span>
                                     <ChevronDown className="w-3.5 h-3.5 text-[#9e9e9e] shrink-0" />
@@ -6764,6 +7346,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         ? 'Cài đặt ChatGPT PC'
                                         : isWin1
                                         ? `Cài đặt ${win1HostName}`
+                                        : isChip
+                                        ? `Cài đặt ${chipHostName}`
                                         : 'Cài đặt Antigravity'
                                 }
                                 className="p-1.5 rounded-full text-[#9e9e9e] hover:text-[#e3e3e3] hover:bg-white/5 transition-colors"
@@ -6973,51 +7557,65 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                 <span>Customizations</span>
                             </button>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
-                                <div className="inline-flex items-center p-0.5 rounded-lg bg-[#252624] border border-[#3a3b38]">
+                            <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
+                                <div className="inline-flex items-center p-0.5 rounded-lg bg-[#252624] border border-[#3a3b38] shrink-0">
                                     <button
                                         type="button"
                                         onClick={() => handleSwitchProvider('antigravity')}
-                                        className={`px-2 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
+                                        className={`px-1.5 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
                                             activeProvider === 'antigravity' ? 'bg-[#363734] text-[#e3e3e3]' : 'text-[#8e8e8e]'
                                         }`}
                                     >
-                                        <AntigravityRibbonLogo className="w-3 h-3" />
-                                        <span>Antigravity</span>
+                                        <AntigravityRibbonLogo className="w-3 h-3 shrink-0" />
+                                        <span>AG1</span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => handleSwitchProvider('antigravity2')}
-                                        className={`px-2 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
+                                        className={`px-1.5 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
                                             isAg2 ? 'bg-[#7c3aed] text-white' : 'text-[#8e8e8e]'
                                         }`}
                                     >
-                                        <AntigravityRibbonLogo className="w-3 h-3" />
-                                        <span>AG 2</span>
+                                        <AntigravityRibbonLogo className="w-3 h-3 shrink-0" />
+                                        <span>AG2</span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => handleSwitchProvider('win1')}
-                                        className={`px-2 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
+                                        className={`px-1.5 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
                                             isWin1 ? 'bg-[#0891b2] text-white' : 'text-[#8e8e8e]'
                                         }`}
                                     >
                                         <img
                                             src="/icons/dopamine-3d/sb_pc_monitor.png"
                                             alt=""
-                                            className="w-3 h-3 object-contain"
+                                            className="w-3 h-3 object-contain shrink-0"
                                         />
                                         <span>WIN1</span>
                                     </button>
                                     <button
                                         type="button"
+                                        onClick={() => handleSwitchProvider('chip')}
+                                        className={`px-1.5 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
+                                            isChip ? 'bg-[#d97706] text-white' : 'text-[#8e8e8e]'
+                                        }`}
+                                    >
+                                        <img
+                                            src="/icons/dopamine-3d/sb_pc_monitor.png"
+                                            alt=""
+                                            className="w-3 h-3 object-contain shrink-0"
+                                        />
+                                        <span>CHIP</span>
+                                    </button>
+                                    <button
+                                        type="button"
                                         onClick={() => handleSwitchProvider('chatgpt')}
-                                        className={`px-2 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
+                                        className={`px-1.5 py-0.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
                                             isChatGPT ? 'bg-[#10a37f] text-white' : 'text-[#8e8e8e]'
                                         }`}
                                     >
-                                        <ChatGPTLogo className="w-3 h-3" />
-                                        <span>ChatGPT</span>
+                                        <ChatGPTLogo className="w-3 h-3 shrink-0" />
+                                        <span>GPT</span>
                                     </button>
                                 </div>
                             </div>
@@ -7071,6 +7669,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                             'Antigravity 2 (acct2) · Bấm xem tài khoản'
                                         ) : isWin1 ? (
                                             `${win1HostName} (@win1) · Bấm xem tài khoản`
+                                        ) : isChip ? (
+                                            `${chipHostName} (@chip) · Bấm xem tài khoản`
                                         ) : (
                                             'Antigravity · Bấm xem tài khoản'
                                         )}
@@ -7328,7 +7928,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                             <Loader2 className="w-6 h-6 animate-spin text-[#8ab4f8]" />
                                             <span className="text-[13.5px]">
                                                 Đang đồng bộ dự án từ{' '}
-                                                {isChatGPT ? 'ChatGPT PC (.codex)' : isAg2 ? ag2HostName : isWin1 ? win1HostName : hostName}...
+                                                {isChatGPT ? 'ChatGPT PC (.codex)' : isAg2 ? ag2HostName : isWin1 ? win1HostName : isChip ? chipHostName : hostName}...
                                             </span>
                                         </div>
                                     ) : (
@@ -7491,6 +8091,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                             { id: 'antigravity', label: 'Antigravity' },
                                                             { id: 'antigravity2', label: 'Antigravity 2' },
                                                             { id: 'win1', label: win1HostName },
+                                                            { id: 'chip', label: chipHostName },
                                                             { id: 'chatgpt', label: 'ChatGPT PC' },
                                                         ] as const
                                                     )
@@ -7516,6 +8117,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                     /* MOBILE ACTIVE CONVERSATION VIEW (Exact match to antigravity.google.com) */
                     <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative bg-[#1e1f1c]">
                         {renderInConvSearchBar(false)}
+                        {renderSwarmBoardPanel(false)}
                         <div
                             ref={mobileScrollContainerRef}
                             onScroll={e => {
@@ -8119,7 +8721,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             <div className="flex items-center gap-2">
                                 <Archive className="w-4 h-4 text-[#5f6368]" />
                                 <h3 className="text-[14.5px] font-medium">
-                                    Customizations ({isAg2 ? ag2HostName : isWin1 ? win1HostName : hostName})
+                                    Customizations ({isAg2 ? ag2HostName : isWin1 ? win1HostName : isChip ? chipHostName : hostName})
                                 </h3>
                             </div>
                             <button
@@ -8271,7 +8873,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             <div className="flex items-center gap-2">
                                 {isChatGPT ? (
                                     <ChatGPTLogo className="w-5 h-5 text-white" />
-                                ) : isWin1 ? (
+                                ) : isWin1 || isChip ? (
                                     <img
                                         src="/icons/dopamine-3d/sb_pc_monitor.png"
                                         alt=""
@@ -8287,6 +8889,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         ? 'Antigravity 2 (acct2) Settings'
                                         : isWin1
                                         ? `${win1HostName} (@win1) Settings`
+                                        : isChip
+                                        ? `${chipHostName} (@chip) Settings`
                                         : 'Antigravity Settings'}
                                 </h3>
                             </div>
@@ -8361,26 +8965,38 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             </div>
 
                             {/* 2. Tài khoản AI đang active trên PC / Kho */}
-                            <div className="p-3 rounded-xl bg-[#1c1c1c] border border-[#363636] space-y-2">
-                                <div className="flex items-center justify-between gap-2">
+                            <div className="p-3 rounded-xl bg-[#1c1c1c] border border-[#363636] space-y-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="text-[#8e8e8e] text-xs font-medium">
-                                        Tài khoản AI đang login ({isSystemOwner ? 'Trên PC' : 'Đang chọn'})
+                                        Tài khoản AI &amp; Quota ({isSystemOwner ? 'Trên PC' : 'Đang chọn'})
                                     </div>
-                                    {isSystemOwner && (
+                                    <div className="flex items-center gap-1.5">
                                         <button
                                             type="button"
-                                            onClick={toggleAccountEmailMask}
-                                            className="px-2 py-0.5 rounded-md bg-[#2b2c29] hover:bg-[#353632] text-[#b8b8b8] text-xs inline-flex items-center gap-1 transition-colors"
-                                            title={showAccountEmails ? 'Che email khi livestream' : 'Hiện đầy đủ email'}
+                                            onClick={() => fetchOverview(false)}
+                                            disabled={isRefreshing}
+                                            className="px-2 py-0.5 rounded-md bg-[#2b2c29] hover:bg-[#353632] disabled:opacity-60 text-[#b8b8b8] text-xs inline-flex items-center gap-1 transition-colors"
+                                            title="Làm mới dữ liệu tài khoản & quota"
                                         >
-                                            {showAccountEmails ? (
-                                                <EyeOff className="w-3.5 h-3.5" />
-                                            ) : (
-                                                <Eye className="w-3.5 h-3.5" />
-                                            )}
-                                            <span>{showAccountEmails ? 'Che email' : 'Hiện email'}</span>
+                                            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                                            <span>Làm mới</span>
                                         </button>
-                                    )}
+                                        {isSystemOwner && (
+                                            <button
+                                                type="button"
+                                                onClick={toggleAccountEmailMask}
+                                                className="px-2 py-0.5 rounded-md bg-[#2b2c29] hover:bg-[#353632] text-[#b8b8b8] text-xs inline-flex items-center gap-1 transition-colors"
+                                                title={showAccountEmails ? 'Che email khi livestream' : 'Hiện đầy đủ email'}
+                                            >
+                                                {showAccountEmails ? (
+                                                    <EyeOff className="w-3.5 h-3.5" />
+                                                ) : (
+                                                    <Eye className="w-3.5 h-3.5" />
+                                                )}
+                                                <span>{showAccountEmails ? 'Che email' : 'Hiện email'}</span>
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
 
                                 <div
@@ -8391,12 +9007,12 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                     }`}
                                 >
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5">
-                                            <AntigravityRibbonLogo className="w-3.5 h-3.5" />
-                                            <span>AG1 · Antigravity (Bản chính)</span>
+                                        <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5 min-w-0">
+                                            <AntigravityRibbonLogo className="w-3.5 h-3.5 shrink-0" />
+                                            <span className="truncate">AG1 · Antigravity (Bản chính)</span>
                                         </span>
                                         {resolvedActiveAgAccount?.tier && (
-                                            <span className="px-1.5 py-0.5 rounded bg-[#363734] text-[#81c995] text-xs font-semibold">
+                                            <span className="px-1.5 py-0.5 rounded bg-[#363734] text-[#81c995] text-xs font-semibold shrink-0">
                                                 {resolvedActiveAgAccount.tier}
                                             </span>
                                         )}
@@ -8416,6 +9032,12 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                             <div className="text-xs text-[#787878]">
                                                 Nguồn: {resolvedActiveAgAccount.source}
                                             </div>
+                                            <AgSettingsAccountQuota
+                                                portalAccount={resolvedActiveAgAccount.portalAccount}
+                                                liveModels={models}
+                                                isOnline={true}
+                                                tier={resolvedActiveAgAccount.tier}
+                                            />
                                         </>
                                     ) : (
                                         <div className="text-xs text-[#787878]">
@@ -8433,22 +9055,32 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         }`}
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5">
-                                                <AntigravityRibbonLogo className="w-3.5 h-3.5" />
-                                                <span>AG2 · Antigravity 2 (acct2)</span>
+                                            <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5 min-w-0">
+                                                <AntigravityRibbonLogo className="w-3.5 h-3.5 shrink-0" />
+                                                <span className="truncate">AG2 · Antigravity 2 (acct2)</span>
                                             </span>
                                             {resolvedActiveAg2Account?.tier && (
-                                                <span className="px-1.5 py-0.5 rounded bg-[#7c3aed]/25 text-[#d8b4fe] text-xs font-semibold">
+                                                <span className="px-1.5 py-0.5 rounded bg-[#7c3aed]/25 text-[#d8b4fe] text-xs font-semibold shrink-0">
                                                     {resolvedActiveAg2Account.tier}
                                                 </span>
                                             )}
                                         </div>
                                         {resolvedActiveAg2Account ? (
                                             <>
-                                                <div className="text-white text-xs font-medium truncate">
-                                                    {resolvedActiveAg2Account.name ||
-                                                        formatLoginEmail(resolvedActiveAg2Account.email) ||
-                                                        'Đang hoạt động'}
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    <span className="text-white text-xs font-medium truncate">
+                                                        {resolvedActiveAg2Account.name ||
+                                                            formatLoginEmail(resolvedActiveAg2Account.email) ||
+                                                            'Đang hoạt động'}
+                                                    </span>
+                                                    {resolvedActiveAg2Account.email &&
+                                                        resolvedActiveAgAccount?.email &&
+                                                        resolvedActiveAg2Account.email.toLowerCase() ===
+                                                            resolvedActiveAgAccount.email.toLowerCase() && (
+                                                            <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[#a8a8a8] text-xs shrink-0">
+                                                                Cùng TK AG1
+                                                            </span>
+                                                        )}
                                                 </div>
                                                 {resolvedActiveAg2Account.email && (
                                                     <div className="text-xs text-[#c4b5fd] truncate">
@@ -8459,6 +9091,12 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                     Nguồn: {resolvedActiveAg2Account.source} ·{' '}
                                                     {resolvedActiveAg2Account.online ? 'Đang chạy' : 'Tự mở khi giao việc'}
                                                 </div>
+                                                <AgSettingsAccountQuota
+                                                    portalAccount={resolvedActiveAg2Account.portalAccount}
+                                                    liveModels={ag2Models}
+                                                    isOnline={Boolean(resolvedActiveAg2Account.online && ag2Online)}
+                                                    tier={resolvedActiveAg2Account.tier}
+                                                />
                                             </>
                                         ) : (
                                             <div className="text-xs text-[#787878]">
@@ -8477,16 +9115,16 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         }`}
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5">
+                                            <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5 min-w-0">
                                                 <img
                                                     src="/icons/dopamine-3d/sb_pc_monitor.png"
                                                     alt=""
-                                                    className="w-3.5 h-3.5 object-contain"
+                                                    className="w-3.5 h-3.5 object-contain shrink-0"
                                                 />
-                                                <span>AG3 · {win1HostName} (@win1)</span>
+                                                <span className="truncate">AG3 · {win1HostName} (@win1)</span>
                                             </span>
                                             {resolvedActiveWin1Account?.tier && (
-                                                <span className="px-1.5 py-0.5 rounded bg-[#0891b2]/25 text-[#67e8f9] text-xs font-semibold">
+                                                <span className="px-1.5 py-0.5 rounded bg-[#0891b2]/25 text-[#67e8f9] text-xs font-semibold shrink-0">
                                                     {resolvedActiveWin1Account.tier}
                                                 </span>
                                             )}
@@ -8507,12 +9145,74 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                     Nguồn: {resolvedActiveWin1Account.source} ·{' '}
                                                     {win1Online ? 'Đang chạy · SSH Tunnel :18061' : 'Offline / Chờ kết nối'}
                                                 </div>
+                                                <AgSettingsAccountQuota
+                                                    portalAccount={resolvedActiveWin1Account.portalAccount}
+                                                    liveModels={win1Models}
+                                                    isOnline={win1Online}
+                                                    tier={resolvedActiveWin1Account.tier}
+                                                />
                                             </>
                                         ) : (
                                             <div className="text-xs text-[#787878]">
                                                 {win1Online
                                                     ? `${win1HostName} đang chạy (chưa có email tài khoản)`
                                                     : `Chưa kết nối tới ${win1HostName}`}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {(isSystemOwner || isChip) && (
+                                    <div
+                                        className={`p-2.5 rounded-lg border space-y-0.5 ${
+                                            isChip
+                                                ? 'bg-[#2b2116] border-[#d97706]/60'
+                                                : 'bg-[#171717] border-[#2c2c2c]'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5 min-w-0">
+                                                <img
+                                                    src="/icons/dopamine-3d/sb_pc_monitor.png"
+                                                    alt=""
+                                                    className="w-3.5 h-3.5 object-contain shrink-0"
+                                                />
+                                                <span className="truncate">AG4 · {chipHostName} (@chip)</span>
+                                            </span>
+                                            {resolvedActiveChipAccount?.tier && (
+                                                <span className="px-1.5 py-0.5 rounded bg-[#d97706]/25 text-[#fcd34d] text-xs font-semibold shrink-0">
+                                                    {resolvedActiveChipAccount.tier}
+                                                </span>
+                                            )}
+                                        </div>
+                                        {resolvedActiveChipAccount ? (
+                                            <>
+                                                <div className="text-white text-xs font-medium truncate">
+                                                    {resolvedActiveChipAccount.name ||
+                                                        formatLoginEmail(resolvedActiveChipAccount.email) ||
+                                                        chipHostName}
+                                                </div>
+                                                {resolvedActiveChipAccount.email && (
+                                                    <div className="text-xs text-[#fcd34d] truncate">
+                                                        {formatLoginEmail(resolvedActiveChipAccount.email)}
+                                                    </div>
+                                                )}
+                                                <div className="text-xs text-[#787878]">
+                                                    Nguồn: {resolvedActiveChipAccount.source} ·{' '}
+                                                    {chipOnline ? 'Đang chạy · SSH Tunnel :18062' : 'Offline / Chờ kết nối'}
+                                                </div>
+                                                <AgSettingsAccountQuota
+                                                    portalAccount={resolvedActiveChipAccount.portalAccount}
+                                                    liveModels={chipModels}
+                                                    isOnline={chipOnline}
+                                                    tier={resolvedActiveChipAccount.tier}
+                                                />
+                                            </>
+                                        ) : (
+                                            <div className="text-xs text-[#787878]">
+                                                {chipOnline
+                                                    ? `${chipHostName} đang chạy (chưa có email tài khoản)`
+                                                    : `Chưa kết nối tới ${chipHostName}`}
                                             </div>
                                         )}
                                     </div>
@@ -8527,12 +9227,12 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         }`}
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5">
-                                                <ChatGPTLogo className="w-3.5 h-3.5" />
-                                                <span>ChatGPT PC (.codex)</span>
+                                            <span className="text-xs font-medium text-[#b8b8b8] inline-flex items-center gap-1.5 min-w-0">
+                                                <ChatGPTLogo className="w-3.5 h-3.5 shrink-0" />
+                                                <span className="truncate">ChatGPT PC (.codex)</span>
                                             </span>
                                             {resolvedActiveChatgptAccount?.planType && (
-                                                <span className="px-1.5 py-0.5 rounded bg-[#10a37f]/20 text-[#6ee7b7] text-xs font-semibold">
+                                                <span className="px-1.5 py-0.5 rounded bg-[#10a37f]/20 text-[#6ee7b7] text-xs font-semibold shrink-0">
                                                     {resolvedActiveChatgptAccount.planType}
                                                 </span>
                                             )}
@@ -8557,6 +9257,10 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                                 <div className="text-xs text-[#787878]">
                                                     Nguồn: {resolvedActiveChatgptAccount.source}
                                                 </div>
+                                                <ChatGptSettingsAccountQuota
+                                                    quota={chatgptQuota}
+                                                    quotaAlert={chatgptQuotaAlert}
+                                                />
                                             </>
                                         ) : (
                                             <div className="text-xs text-[#787878]">
@@ -8573,7 +9277,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                 <div className="flex items-center gap-2 text-white font-medium text-xs">
                                     <span
                                         className={`w-2 h-2 rounded-full ${
-                                            isWin1 && !win1Online ? 'bg-amber-400' : 'bg-[#57ab5a]'
+                                            (isWin1 && !win1Online) || (isChip && !chipOnline) ? 'bg-amber-400' : 'bg-[#57ab5a]'
                                         }`}
                                     />
                                     {isChatGPT
@@ -8582,6 +9286,8 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         ? `${ag2HostName} (${ag2Online ? 'Đang chạy · WebSocket Realtime Active' : 'Tự mở acct2 khi giao việc'})`
                                         : isWin1
                                         ? `${win1HostName} (${win1Online ? 'Đang chạy · SSH Tunnel :18061 -> :8047' : 'Offline · Kiểm tra WIN1-17TRIEU'})`
+                                        : isChip
+                                        ? `${chipHostName} (${chipOnline ? 'Đang chạy · SSH Tunnel :18062 -> :8047' : 'Offline · Kiểm tra máy CHIP'})`
                                         : `${hostName} (WebSocket Realtime Active)`}
                                 </div>
                             </div>

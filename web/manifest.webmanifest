@@ -1,0 +1,19 @@
+{
+  "name": "Antigravity Mobile Companion",
+  "short_name": "Antigravity",
+  "description": "Điều khiển Antigravity IDE & ChatGPT PC (Codex Desktop) tự host bảo mật 100% từ điện thoại.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#1e1f1c",
+  "theme_color": "#1e1f1c",
+  "icons": [
+    {
+      "src": "/icons/menu_9_admin_shield.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

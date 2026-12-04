@@ -1,12 +1,17 @@
-# 🛡️ Antigravity Mobile Companion v2.5.1 — Dual-Engine Antigravity IDE + ChatGPT PC (Codex Desktop) + Đồng Bộ WebSocket Realtime + Tự Host Bảo Mật 100%
+# 🛡️ Antigravity Mobile Companion v2.6.0 — Dual-Engine Self-Host + CSS Offline & PWA + Gzip/Range 206 + WS Delta
 
-> **Điều khiển trực tiếp cả hai ứng dụng Antigravity Desktop VÀ ChatGPT PC (Codex Desktop) đang mở trên máy PC của bạn từ Điện thoại / Máy tính bảng / Laptop qua Wi-Fi LAN, Tailscale VPN hoặc 4G/5G (Cloudflare Quick Tunnel miễn phí) — giao diện chuẩn Google Antigravity + ChatGPT PC trên cả Desktop (`#f9f9f8`) lẫn Mobile Web (`#1e1f1c`), chạy ngầm ẩn 100% cửa sổ console (`pythonw.exe`), đồng bộ hạn mức gói 5 giờ / hằng tuần theo thời gian thực, hỗ trợ giao việc & stream phản hồi cho cả phiên Local Codex (`01a...`) lẫn phiên Dự án Cloud/TPP (`6af...`), chống lặp prompt sửa/rewind & gõ dấu IME tiếng Việt, khóa cứng `window.visualViewport` trên iOS/Android, chống trễ/lặp lệnh (TTL + Idempotency) và 100% dữ liệu nằm trọn trên máy tính của bạn (Zero-Data-Leak).**
+> **Điều khiển trực tiếp cả Antigravity Desktop VÀ ChatGPT PC (Codex Desktop) đang mở trên máy PC của bạn từ Điện thoại / Máy tính bảng / Laptop qua Wi-Fi LAN (chạy 100% offline không cần CDN), Tailscale VPN hoặc 4G/5G (Cloudflare Quick Tunnel miễn phí) — giao diện chuẩn Google Antigravity + ChatGPT PC, cài được làm PWA trên màn hình chính, nén gzip & stream video/audio HTTP 206 mượt trên iOS Safari, WebSocket delta siêu nhẹ, cập nhật DOM tăng dần không giật cuộn/mất bôi đen, cache SQLite WAL tối ưu CPU/đĩa PC và 100% dữ liệu nằm trọn trên máy tính của bạn (Zero-Data-Leak).**
 
 ---
 
-## 🌟 Điểm nổi bật trên phiên bản v2.5.1 (Cập nhật 01/12/2026 · xem [CHANGELOG.md](CHANGELOG.md))
+## 🌟 Điểm nổi bật trên phiên bản v2.6.0 (Cập nhật 05/12/2026 · xem [CHANGELOG.md](CHANGELOG.md))
 
-- **✨ Mới trên v2.5.1**:
+- **✨ Mới trên v2.6.0 (P0 + P1 + P2 trọn bộ — 26/26 Tests PASS)**:
+  - **Dual-Engine trực tiếp trên bản Self-Host (`web/index.html`)**: Chuyển tức thì `Antigravity` ↔ `ChatGPT PC` ngay trên cả Desktop lẫn Mobile Web, kèm thanh hạn mức **Hằng tuần / 5 giờ** real-time.
+  - **100% CSS tĩnh Offline (`web/app.css`) + PWA (`manifest.webmanifest` & `sw.js`)**: Gỡ hoàn toàn Tailwind CDN ngoài Internet, chạy mượt trên mạng LAN không có mạng ngoài, hỗ trợ cài PWA ra màn hình chính và bật thông báo khi AI xong lượt (chặn bắn nhầm khi hủy hoặc subagent phụ).
+  - **Nén HTTP `gzip`, Media `Range / 206 Partial Content` & WebSocket Delta (`conversation_patch`)**: Giảm ~5x băng thông tải trang 4G, phát mượt video/audio tới 200 MB trên iOS Safari không ngốn RAM, chỉ truyền phần tin nhắn mới khi AI đang stream.
+  - **Tối ưu lõi PC & Mobile UX mượt như app gốc**: Cache `(mtime_ns, size)` cho Antigravity detail & SQLite WAL (`contextlib.closing`), cập nhật DOM tăng dần không phá vùng bôi đen copy hay cuộn ngang code/bảng, chỉ auto-scroll khi ở gần đáy, khôi phục vị trí cuộn Home khi bấm `←`, hỗ trợ đầy đủ **bảng Markdown, blockquote, danh sách số** và nút **Trích dẫn (`Quote`)** nhanh.
+- **✨ Đã bao gồm đầy đủ từ v2.5.1**:
   - **Chạy ngầm ẩn hoàn toàn cửa sổ console (`pythonw.exe`)**: Cả chế độ `--detach` (WMI `Win32_Process.Create`) lẫn Scheduled Task tự khởi động cùng Windows (`install-and-run.ps1`) tự động ưu tiên `pythonw.exe`, không còn bật cửa sổ `conhost.exe`.
   - **Tự động đồng bộ phiên bản GitHub ↔ `aihot.vn` (`release-manifest.json`)**: Lưu tập trung thông tin phiên bản, mốc phát hành, hướng dẫn và changelog ngay trong kho để cổng cộng đồng `aihot.vn` luôn khớp bản mới nhất trên GitHub.
   - **Banner khởi động theo phiên bản động & `src/RemoteAntigravityAgent.tsx` sạch 100%**.

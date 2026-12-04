@@ -381,6 +381,24 @@ def run_test_suite() -> int:
         assert detail_fixed["projectId"] != "outside-of-project", "Phải ánh xạ outside-of-project về primary_pid!"
         print("[PASS 14/15] Multi-User PC Fix: Tự động nhận diện primary_pid, hiện hội thoại ngoài project & tự nhả nút Stop khi AI trả lời xong.")
 
+        # Pre-check Range/206 media streaming trước khi test 15 khóa IP 127.0.0.1
+        cs.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+        tmp_media = cs.UPLOADS_DIR / f"test_range_{int(time.time())}.txt"
+        sample_payload = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+        tmp_media.write_bytes(sample_payload)
+        try:
+            q_media = urllib.parse.quote(str(tmp_media), safe="")
+            st_rng, body_rng, hdrs_rng = http_req(
+                f"{base_url}/api/ag-companion/media?path={q_media}",
+                headers={**new_auth_hdr, "Range": "bytes=10-25"},
+            )
+            st_416, _, _ = http_req(
+                f"{base_url}/api/ag-companion/media?path={q_media}",
+                headers={**new_auth_hdr, "Range": "bytes=999-1020"},
+            )
+        finally:
+            tmp_media.unlink(missing_ok=True)
+
         statuses = []
         for i in range(6):
             st_bf, _, _ = http_req(f"{base_url}/api/ag-companion/auth-session", method="POST", body={"pin": f"00000{i}"})
@@ -508,12 +526,67 @@ def run_test_suite() -> int:
         ps1_src = (Path(__file__).resolve().parent / "install-and-run.ps1").read_text(encoding="utf-8")
         assert "pythonw.exe" in ps1_src, "install-and-run.ps1 phải ưu tiên pythonw.exe cho tác vụ khởi động nền!"
         print(
-            f"[PASS 21/21] v2.5.1 Hidden Daemon & Auto-Sync Manifest: tag={manifest_data['tag']}, "
+            f"[PASS 21/26] v2.5.1 Hidden Daemon & Auto-Sync Manifest: tag={manifest_data['tag']}, "
             f"hidden_py={Path(hidden_py).name}, changelog={len(manifest_data['changelog'])} bản."
         )
 
+        # 22. Kiểm thử v2.6.0 P0: HTTP gzip compression & 100% offline CSS (không còn Tailwind CDN)
+        import gzip as _gzip
+        req_gz = urllib.request.Request(f"{base_url}/", headers={"Accept-Encoding": "gzip"})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req_gz, timeout=10) as r_gz:
+            assert r_gz.status == 200
+            assert "gzip" in str(r_gz.headers.get("Content-Encoding") or "").lower(), "Trang chủ phải hỗ trợ nén gzip!"
+            gz_bytes = r_gz.read()
+            html_ungz = _gzip.decompress(gz_bytes).decode("utf-8", errors="replace")
+            assert len(gz_bytes) < len(html_ungz) * 0.5, "Tỷ lệ nén gzip không đạt kỳ vọng!"
+        assert "cdn.tailwindcss.com" not in html_raw, "web/index.html không được phụ thuộc cdn.tailwindcss.com!"
+        st_css, css_body, css_hdrs = http_req(f"{base_url}/app.css")
+        assert st_css == 200 and len(str(css_body)) > 5000, f"Offline web/app.css lỗi: status={st_css}"
+        print(f"[PASS 22/26] v2.6.0 HTTP Gzip & Offline CSS: index.html nén còn {len(gz_bytes)}B/{len(html_ungz)}B, app.css offline={len(str(css_body))}B.")
+
+        # 23. Kiểm thử v2.6.0 P0: Media HTTP Range / 206 Partial Content streaming (iOS Safari video/audio parity)
+        assert st_rng == 206, f"Range request phải trả HTTP 206 Partial Content, nhận {st_rng}!"
+        assert body_rng == "ABCDEFGHIJKLMNOP", f"Nội dung slice Range sai: {body_rng!r}"
+        assert hdrs_rng.get("accept-ranges") == "bytes", f"Thiếu Accept-Ranges: bytes: {hdrs_rng}"
+        assert hdrs_rng.get("content-range") == f"bytes 10-25/{len(sample_payload)}", f"Sai Content-Range: {hdrs_rng}"
+        assert st_416 == 416, f"Range vượt kích thước file phải trả HTTP 416, nhận {st_416}!"
+        print("[PASS 23/26] v2.6.0 Media HTTP Range / 206 Partial Content: Hỗ trợ phát trực tuyến audio/video iOS Safari & chặn 416 chuẩn RFC.")
+
+        # 24. Kiểm thử v2.6.0 P0: Sạch hardcode cá nhân, cache Antigravity detail & cập nhật Gemini 4 Neon fallback
+        assert "C:\\Users\\vuuyd" not in server_src, "companion_server.py vẫn còn hardcode đường dẫn cá nhân!"
+        assert "e3009192-6136-4652-a8f6-1f1238312ad6" not in server_src, "companion_server.py vẫn còn hardcode UUID dự án cá nhân!"
+        assert "e3009192-6136-4652-a8f6-1f1238312ad6" not in html_raw, "web/index.html vẫn còn hardcode UUID dự án cá nhân!"
+        assert "vudanhdu-cosmic-spark" not in html_raw, "web/index.html vẫn còn hardcode tên máy cá nhân!"
+        assert any("Gemini 4 Neon" in str(m.get("label") or "") for m in cs.DEFAULT_MODELS), "DEFAULT_MODELS phải có dòng Gemini 4 Neon mới nhất!"
+        assert "AntigravityCompanionSelfHost/2.2" not in server_src, "server_version vẫn giữ 2.2 cũ!"
+        print("[PASS 24/26] v2.6.0 Public Hygiene & Model Lineup: Sạch 100% hardcode cá nhân, đồng bộ Gemini 4 Neon/Hydrogen/Carbon & Claude 5.5.")
+
+        # 25. Kiểm thử v2.6.0 P1: Dual-Engine ChatGPT PC, Markdown Table/Quote, DOM tăng dần & nhớ vị trí cuộn trong web/index.html
+        assert "switchActiveEngine('chatgpt')" in html_raw, "web/index.html thiếu nút chuyển Dual-Engine ChatGPT PC!"
+        assert "desktopQuotaWeeklyVal" in html_raw and "mobileQuotaWeeklyVal" in html_raw, "web/index.html thiếu thanh hạn mức Tuần/5H!"
+        assert "quoteMessage(" in html_raw and "copyMessageText(" in html_raw, "web/index.html thiếu nút Trích dẫn / Sao chép câu trả lời!"
+        assert "data-msg-id" in html_raw or "dataset.msgId" in html_raw, "web/index.html thiếu cơ chế cập nhật DOM tăng dần theo msgId!"
+        assert "wasNearBottom" in html_raw and "savedMobileHomeScrollTop" in html_raw, "web/index.html thiếu chốt chống giật cuộn & khôi phục vị trí Home!"
+        assert "<table class=" in html_raw and "<blockquote class=" in html_raw, "web/index.html thiếu renderer bảng Markdown & blockquote!"
+        print("[PASS 25/26] v2.6.0 Mobile Web P1 Parity: Dual-Engine ChatGPT PC, Quota, Bảng Markdown, Quote, DOM tăng dần & nhớ vị trí cuộn.")
+
+        # 26. Kiểm thử v2.6.0 P2: PWA (manifest.webmanifest + sw.js) & WebSocket Delta Patch
+        st_mf, mf_body, mf_hdrs = http_req(f"{base_url}/manifest.webmanifest")
+        assert st_mf == 200 and isinstance(mf_body, dict) and mf_body.get("display") == "standalone", f"manifest.webmanifest không hợp lệ: {st_mf} {mf_body}"
+        st_sw, sw_body, sw_hdrs = http_req(f"{base_url}/sw.js")
+        assert st_sw == 200 and "notificationclick" in str(sw_body) and hdrs_rng is not None, f"sw.js lỗi: {st_sw}"
+        assert sw_hdrs.get("service-worker-allowed") == "/", f"sw.js thiếu header Service-Worker-Allowed: /: {sw_hdrs}"
+        base_msgs = [{"id": f"m_{i}", "role": "assistant", "content": f"step {i}"} for i in range(6)]
+        prev_d = {"id": "c_delta", "status": "RUNNING", "isRunning": True, "messages": base_msgs}
+        next_d = {"id": "c_delta", "status": "IDLE", "isRunning": False, "messages": base_msgs + [{"id": "m_6", "role": "assistant", "content": "new tail"}]}
+        patch_obj = cs._build_conversation_delta_payload(prev_d, next_d)
+        assert isinstance(patch_obj, dict) and patch_obj.get("type") == "conversation_patch" and patch_obj.get("replaceFromIndex") == 6 and len(patch_obj.get("messagesDelta") or []) == 1, f"WS Delta patch sai: {patch_obj}"
+        rewind_d = {"id": "c_delta", "status": "IDLE", "isRunning": False, "messages": base_msgs[:2]}
+        assert cs._build_conversation_delta_payload(prev_d, rewind_d) is None, "Rewind hội thoại phải fallback về gói full conversation!"
+        print("[PASS 26/26] v2.6.0 PWA + WebSocket Delta: manifest.webmanifest, sw.js & conversation_patch hoạt động chuẩn xác.")
+
         print("=" * 78)
-        print("  KẾT QUẢ: 21/21 BÀI KIỂM THỬ BẢO MẬT, DUAL-ENGINE CHATGPT PC, MULTI-DEVICE & WEBSOCKET ĐẠT 100% (PASS)")
+        print("  KẾT QUẢ: 26/26 BÀI KIỂM THỬ BẢO MẬT, HIỆU NĂNG, DUAL-ENGINE, PWA & WS DELTA ĐẠT 100% (PASS)")
         print("=" * 78)
         return 0
     finally:
