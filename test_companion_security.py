@@ -583,10 +583,17 @@ def run_test_suite() -> int:
         assert isinstance(patch_obj, dict) and patch_obj.get("type") == "conversation_patch" and patch_obj.get("replaceFromIndex") == 6 and len(patch_obj.get("messagesDelta") or []) == 1, f"WS Delta patch sai: {patch_obj}"
         rewind_d = {"id": "c_delta", "status": "IDLE", "isRunning": False, "messages": base_msgs[:2]}
         assert cs._build_conversation_delta_payload(prev_d, rewind_d) is None, "Rewind hội thoại phải fallback về gói full conversation!"
-        print("[PASS 26/26] v2.6.0 PWA + WebSocket Delta: manifest.webmanifest, sw.js & conversation_patch hoạt động chuẩn xác.")
+        print("[PASS 26/27] v2.6.0 PWA + WebSocket Delta: manifest.webmanifest, sw.js & conversation_patch hoạt động chuẩn xác.")
+
+        # 27. Kiểm thử v2.6.1 Slash Commands (/swarm, /schedule, /btw, /teamwork, /plugin) + PC Skills merge + keyboard Tab/↑↓
+        for req_cmd in ("'/swarm'", "'/schedule'", "'/btw'", "'/teamwork'", "'/plugin'"):
+            assert req_cmd in html_raw, f"web/index.html thiếu lệnh {req_cmd} trong SLASH_COMMANDS!"
+        assert "ensurePcSkillsLoaded" in html_raw and "getMergedSlashCommands" in html_raw, "web/index.html thiếu nạp Skills PC & lọc real-time cho menu /!"
+        assert "handleSlashKeydown" in html_raw, "web/index.html thiếu điều hướng phím ↑/↓/Tab cho menu /!"
+        print("[PASS 27/27] v2.6.1 Slash Commands & PC Skills Autocomplete: Đủ lệnh /swarm.. + tự gộp Skills PC + lọc realtime + Tab/↑↓.")
 
         print("=" * 78)
-        print("  KẾT QUẢ: 26/26 BÀI KIỂM THỬ BẢO MẬT, HIỆU NĂNG, DUAL-ENGINE, PWA & WS DELTA ĐẠT 100% (PASS)")
+        print("  KẾT QUẢ: 27/27 BÀI KIỂM THỬ BẢO MẬT, HIỆU NĂNG, DUAL-ENGINE, SLASH/SKILLS, PWA & WS DELTA ĐẠT 100% (PASS)")
         print("=" * 78)
         return 0
     finally:

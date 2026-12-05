@@ -439,15 +439,20 @@ const DEFAULT_CHATGPT_MODELS: CompanionModel[] = [
     }
 ];
 
-const SLASH_COMMANDS = [
-    { cmd: '/swarm', desc: 'Chia việc cho nhiều agent chạy song song (bảng Swarm hiện ngay trên web)' },
-    { cmd: '/plan', desc: 'Lập kế hoạch từng bước chi tiết trước khi thực thi' },
-    { cmd: '/boost', desc: 'Tư duy sâu đa chiều và kiểm chứng nghiêm ngặt' },
-    { cmd: '/goal', desc: 'Chạy tự động liên tục cho đến khi hoàn thành mục tiêu' },
-    { cmd: '/compact', desc: 'Tóm tắt ngữ cảnh phiên để giải phóng bộ nhớ' },
-    { cmd: '/browser', desc: 'Tự động mở trình duyệt kiểm tra giao diện web' },
-    { cmd: '/grill-me', desc: 'Phỏng vấn làm rõ các quyết định thiết kế hệ thống' },
-    { cmd: '/learn', desc: 'Ghi nhớ quy tắc hoặc bài học mới vào hệ thống' }
+const SLASH_COMMANDS: Array<{ cmd: string; desc: string; kind?: 'command' | 'skill' }> = [
+    { cmd: '/swarm', desc: 'Chia việc cho nhiều agent chạy song song (bảng Swarm hiện ngay trên web)', kind: 'command' },
+    { cmd: '/plan', desc: 'Lập kế hoạch từng bước chi tiết trước khi thực thi', kind: 'command' },
+    { cmd: '/boost', desc: 'Tư duy sâu đa chiều và kiểm chứng nghiêm ngặt', kind: 'command' },
+    { cmd: '/goal', desc: 'Chạy tự động liên tục cho đến khi hoàn thành mục tiêu', kind: 'command' },
+    { cmd: '/teamwork', desc: 'Phối hợp nhiều agent tự hành giải quyết dự án lớn', kind: 'command' },
+    { cmd: '/schedule', desc: 'Đặt lịch chạy định kỳ hoặc hẹn giờ tự động', kind: 'command' },
+    { cmd: '/automation', desc: 'Thiết kế tác vụ tự động chạy nền theo lịch', kind: 'command' },
+    { cmd: '/btw', desc: 'Hỏi nhanh câu phụ không làm gián đoạn luồng chính', kind: 'command' },
+    { cmd: '/compact', desc: 'Tóm tắt ngữ cảnh phiên để giải phóng bộ nhớ', kind: 'command' },
+    { cmd: '/browser', desc: 'Tự động mở trình duyệt kiểm tra giao diện web', kind: 'command' },
+    { cmd: '/grill-me', desc: 'Phỏng vấn làm rõ các quyết định thiết kế hệ thống', kind: 'command' },
+    { cmd: '/learn', desc: 'Ghi nhớ quy tắc hoặc bài học mới vào hệ thống', kind: 'command' },
+    { cmd: '/plugin', desc: 'Quản lý & cài đặt plugin từ Agent Marketplace', kind: 'command' }
 ];
 
 const EXEC_MODES = [
@@ -1031,6 +1036,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
     const [modelMenuOpen, setModelMenuOpen] = useState<boolean>(false);
     const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
     const [slashMenuOpen, setSlashMenuOpen] = useState<boolean>(false);
+    const [slashActiveIndex, setSlashActiveIndex] = useState<number>(0);
     const [mentionMenuOpen, setMentionMenuOpen] = useState<boolean>(false);
     const [newProjectModalOpen, setNewProjectModalOpen] = useState<boolean>(false);
     const [customData, setCustomData] = useState<{
@@ -2360,7 +2366,9 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
 
         if (val === '/' || (val.startsWith('/') && !val.includes(' '))) {
             setSlashMenuOpen(true);
+            setSlashActiveIndex(0);
             setMentionMenuOpen(false);
+            void ensureCustomizationsLoaded();
         } else if (val.endsWith('@') || /@\w*$/.test(val)) {
             setMentionMenuOpen(true);
             setSlashMenuOpen(false);
@@ -3408,11 +3416,10 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
         setTimeout(() => setCopiedCodeId(null), 1800);
     };
 
-    const openCustomizationsModal = async () => {
-        setCustomizationsModalOpen(true);
+    const ensureCustomizationsLoaded = async (forceRefresh: boolean = false) => {
         const prov = activeProvider;
-        if (customData && customData.provider === prov) return;
-        setCustomData(null);
+        if (!forceRefresh && customData && customData.provider === prov) return;
+        if (forceRefresh) setCustomData(null);
         for (const base of getCompanionBaseUrls()) {
             try {
                 const r = await fetch(
@@ -3431,6 +3438,46 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                 }
             } catch {}
         }
+    };
+
+    const filteredSlashCommands = useMemo(() => {
+        const seen = new Set<string>();
+        const merged: Array<{ cmd: string; desc: string; kind: 'command' | 'skill' }> = [];
+        for (const item of SLASH_COMMANDS) {
+            const key = item.cmd.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                merged.push({ cmd: item.cmd, desc: item.desc, kind: item.kind || 'command' });
+            }
+        }
+        const pcSkills = Array.isArray(customData?.skills) ? customData.skills : [];
+        for (const sk of pcSkills) {
+            const rawName = String(sk?.name || '').trim();
+            if (!rawName) continue;
+            const cmd = rawName.startsWith('/') ? rawName : `/${rawName}`;
+            const key = cmd.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                merged.push({ cmd, desc: 'Skill đã cài trên máy PC', kind: 'skill' });
+            }
+        }
+        const q = promptText.trim().toLowerCase();
+        if (!q || q === '/') return merged;
+        const term = q.startsWith('/') ? q.slice(1) : q;
+        return merged
+            .filter(item => item.cmd.toLowerCase().includes(term) || item.desc.toLowerCase().includes(term))
+            .sort((a, b) => {
+                const aStart = a.cmd.toLowerCase().startsWith(q) ? 0 : 1;
+                const bStart = b.cmd.toLowerCase().startsWith(q) ? 0 : 1;
+                if (aStart !== bStart) return aStart - bStart;
+                if (a.kind !== b.kind) return a.kind === 'command' ? -1 : 1;
+                return a.cmd.localeCompare(b.cmd);
+            });
+    }, [customData?.skills, promptText]);
+
+    const openCustomizationsModal = async () => {
+        setCustomizationsModalOpen(true);
+        await ensureCustomizationsLoaded(false);
     };
 
     const isUuidLike = (val?: string): boolean =>
@@ -5266,25 +5313,43 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
     const renderDesktopComposer = () => (
         <div className="relative w-full">
             {slashMenuOpen && (
-                <div className="absolute bottom-full left-0 right-0 mb-2 rounded-xl bg-white border border-[#dfdfd8] shadow-xl py-1.5 max-h-56 overflow-y-auto z-40">
-                    <div className="px-3.5 py-1 text-xs font-medium uppercase tracking-wider text-[#787878]">
-                        Actions & Workflows
+                <div className="absolute bottom-full left-0 right-0 mb-2 rounded-xl bg-white border border-[#dfdfd8] shadow-xl py-1.5 max-h-64 overflow-y-auto z-40">
+                    <div className="px-3.5 py-1 text-xs font-medium uppercase tracking-wider text-[#787878] flex items-center justify-between">
+                        <span>Actions, Workflows &amp; Skills ({filteredSlashCommands.length})</span>
+                        <span className="normal-case tracking-normal text-[#9aa0a6]">Tab / ↑↓ chọn</span>
                     </div>
-                    {SLASH_COMMANDS.map(item => (
-                        <button
-                            key={item.cmd}
-                            type="button"
-                            onClick={() => {
-                                setPromptText(`${item.cmd} `);
-                                setSlashMenuOpen(false);
-                                desktopTextareaRef.current?.focus();
-                            }}
-                            className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-black/[0.04] text-left transition-colors"
-                        >
-                            <span className="text-[13px] font-mono text-[#1967d2] font-medium">{item.cmd}</span>
-                            <span className="text-[12.5px] text-[#6e6e6e] truncate ml-3">{item.desc}</span>
-                        </button>
-                    ))}
+                    {filteredSlashCommands.length === 0 ? (
+                        <div className="px-3.5 py-2.5 text-xs text-[#787878]">
+                            Không thấy lệnh khớp <span className="font-mono text-[#1967d2]">{promptText.trim()}</span> — bấm Enter để gửi thẳng nguyên văn.
+                        </div>
+                    ) : (
+                        filteredSlashCommands.map((item, idx) => (
+                            <button
+                                key={item.cmd}
+                                type="button"
+                                onMouseEnter={() => setSlashActiveIndex(idx)}
+                                onClick={() => {
+                                    setPromptText(`${item.cmd} `);
+                                    setSlashMenuOpen(false);
+                                    setSlashActiveIndex(0);
+                                    desktopTextareaRef.current?.focus();
+                                }}
+                                className={`w-full px-3.5 py-2 flex items-center justify-between text-left transition-colors ${
+                                    idx === slashActiveIndex ? 'bg-[#eef4ff]' : 'hover:bg-black/[0.04]'
+                                }`}
+                            >
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[13px] font-mono text-[#1967d2] font-medium truncate">{item.cmd}</span>
+                                    {item.kind === 'skill' && (
+                                        <span className="px-1.5 py-0.5 rounded bg-[#f3f3f2] border border-[#e2e2df] text-xs text-[#5f6368] shrink-0">
+                                            Skill
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="text-[12.5px] text-[#6e6e6e] truncate ml-3">{item.desc}</span>
+                            </button>
+                        ))
+                    )}
                 </div>
             )}
 
@@ -5334,6 +5399,43 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                         onChange={handlePromptChange}
                         onPaste={handlePasteMedia}
                         onKeyDown={e => {
+                            if (slashMenuOpen && filteredSlashCommands.length > 0 && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                                if (e.key === 'ArrowDown') {
+                                    e.preventDefault();
+                                    setSlashActiveIndex(prev => (prev + 1) % filteredSlashCommands.length);
+                                    return;
+                                }
+                                if (e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    setSlashActiveIndex(prev => (prev - 1 + filteredSlashCommands.length) % filteredSlashCommands.length);
+                                    return;
+                                }
+                                if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    setSlashMenuOpen(false);
+                                    return;
+                                }
+                                if (e.key === 'Tab') {
+                                    e.preventDefault();
+                                    const chosen = filteredSlashCommands[Math.min(slashActiveIndex, filteredSlashCommands.length - 1)];
+                                    if (chosen) {
+                                        setPromptText(`${chosen.cmd} `);
+                                        setSlashMenuOpen(false);
+                                        setSlashActiveIndex(0);
+                                    }
+                                    return;
+                                }
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                    const chosen = filteredSlashCommands[Math.min(slashActiveIndex, filteredSlashCommands.length - 1)];
+                                    if (chosen && promptText.trim().toLowerCase() !== chosen.cmd.toLowerCase()) {
+                                        e.preventDefault();
+                                        setPromptText(`${chosen.cmd} `);
+                                        setSlashMenuOpen(false);
+                                        setSlashActiveIndex(0);
+                                        return;
+                                    }
+                                }
+                            }
                             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                                 e.preventDefault();
                                 handleSubmitPrompt();
@@ -8173,7 +8275,7 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                             <div className="fixed inset-0 z-30" onClick={() => setSlashMenuOpen(false)} />
                             <div className="absolute left-3 right-3 bottom-full mb-2 rounded-2xl bg-[#252624] border border-[#3a3b38] shadow-2xl py-1.5 z-40 max-h-52 overflow-y-auto">
                                 <div className="px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-[#8e8e8e] flex items-center justify-between">
-                                    <span>Actions (/)</span>
+                                    <span>Actions &amp; Skills ({filteredSlashCommands.length})</span>
                                     <button
                                         type="button"
                                         onClick={() => setSlashMenuOpen(false)}
@@ -8182,22 +8284,35 @@ export const RemoteAntigravityAgent: React.FC<RemoteAntigravityAgentProps> = ({
                                         <X className="w-3.5 h-3.5" />
                                     </button>
                                 </div>
-                                {SLASH_COMMANDS.map(item => (
-                                    <button
-                                        key={`mob_slash_${item.cmd}`}
-                                        type="button"
-                                        onMouseDown={e => e.preventDefault()}
-                                        onClick={() => {
-                                            handleQuickMobileCommand(item.cmd);
-                                        }}
-                                        className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-white/5 active:bg-white/10 text-left transition-colors gap-2"
-                                    >
-                                        <span className="text-xs font-mono text-[#8ab4f8] font-bold shrink-0">
-                                            {item.cmd}
-                                        </span>
-                                        <span className="text-xs text-[#b8b8b8] truncate">{item.desc}</span>
-                                    </button>
-                                ))}
+                                {filteredSlashCommands.length === 0 ? (
+                                    <div className="px-3.5 py-2.5 text-xs text-[#9aa0a6]">
+                                        Không có lệnh khớp — bấm Gửi để chạy nguyên văn.
+                                    </div>
+                                ) : (
+                                    filteredSlashCommands.map(item => (
+                                        <button
+                                            key={`mob_slash_${item.cmd}`}
+                                            type="button"
+                                            onMouseDown={e => e.preventDefault()}
+                                            onClick={() => {
+                                                handleQuickMobileCommand(item.cmd);
+                                            }}
+                                            className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-white/5 active:bg-white/10 text-left transition-colors gap-2"
+                                        >
+                                            <span className="flex items-center gap-1.5 min-w-0">
+                                                <span className="text-xs font-mono text-[#8ab4f8] font-bold truncate">
+                                                    {item.cmd}
+                                                </span>
+                                                {item.kind === 'skill' && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-white/10 text-xs text-[#c4c7c5] shrink-0">
+                                                        Skill
+                                                    </span>
+                                                )}
+                                            </span>
+                                            <span className="text-xs text-[#b8b8b8] truncate">{item.desc}</span>
+                                        </button>
+                                    ))
+                                )}
                             </div>
                         </>
                     )}

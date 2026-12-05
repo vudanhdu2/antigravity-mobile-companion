@@ -110,8 +110,8 @@ CONFIG_FILE = COMPANION_DATA_DIR / "config.json"
 CMD_STATE_DB = COMPANION_DATA_DIR / "cmd_state.db"
 RUNTIME_STATE_FILE = COMPANION_DATA_DIR / "runtime_state.json"
 
-COMPANION_DISPLAY_VERSION = "v2.6.0"
-COMPANION_RUNTIME_VERSION = "2026.12.05-v2.6.0-perf-dual-pwa-delta"
+COMPANION_DISPLAY_VERSION = "v2.6.1"
+COMPANION_RUNTIME_VERSION = "2026.12.05-v2.6.1-slash-skills-filter"
 CMD_TTL_MS = 180_000          # Hard cap: 3 minutes max command age
 CMD_CLAIM_LEASE_MS = 60_000   # Atomic claim lease: 60 seconds
 

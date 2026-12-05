@@ -2,10 +2,10 @@
   "id": "repo-ag-mobile-companion",
   "skill_id": "repo_ag_mobile_companion",
   "slug": "repo-ag-mobile-companion",
-  "version": "2.6.0",
-  "tag": "v2.6.0",
-  "runtime_version": "2026.12.05-v2.6.0-perf-dual-pwa-delta",
-  "cover_version_tag": "v260",
+  "version": "2.6.1",
+  "tag": "v2.6.1",
+  "runtime_version": "2026.12.05-v2.6.1-slash-skills-filter",
+  "cover_version_tag": "v261",
   "repo_url": "https://github.com/vudanhdu2/antigravity-mobile-companion",
   "category": "selfhost",
   "language": "Python + TypeScript",
@@ -17,11 +17,11 @@
   "author_name": "Vũ Danh Dự (Admin)",
   "author_username": "vudanhdu999",
   "created_at": 1792804968,
-  "updated_at": 1796408400,
-  "released_at": "05/12/2026 01:20 (GMT+7)",
-  "tests_passed": "26/26",
-  "github_about": "Antigravity Mobile Companion v2.6.0 — Tự Host (Self-Host) điều khiển Antigravity IDE & ChatGPT PC từ điện thoại: Dual-Engine, PWA Offline, Gzip/Range 206, WS Delta (Zero-Data-Leak)",
-  "title": "Antigravity Mobile Companion v2.6.0 — Dual-Engine Mobile Web, CSS Offline + PWA, Nén Gzip/Range 206, WS Delta & Tối Ưu Cache PC (Self-Host)",
+  "updated_at": 1796439600,
+  "released_at": "05/12/2026 10:00 (GMT+7)",
+  "tests_passed": "27/27",
+  "github_about": "Antigravity Mobile Companion v2.6.1 — Tự Host (Self-Host) điều khiển Antigravity IDE & ChatGPT PC từ điện thoại: Dual-Engine, Slash + Skills PC, PWA Offline, Gzip/Range 206, WS Delta",
+  "title": "Antigravity Mobile Companion v2.6.1 — Dual-Engine Mobile Web, Menu Lệnh / & Skills PC Lọc Realtime, CSS Offline + PWA, Gzip/Range 206 & WS Delta (Self-Host)",
   "description": "Bộ mã nguồn mở & bản chạy 1-Click v2.6.0 (05/12/2026 · 26/26 bài kiểm thử PASS) giúp bạn tự host và điều khiển đồng thời cả Antigravity IDE lẫn ChatGPT PC (Codex Desktop) trên Desktop lẫn Mobile Web chuẩn antigravity.google.com qua Wi-Fi LAN (chạy 100% offline không cần CDN) hoặc 4G/5G Cloudflare Tunnel. Mới trên v2.6.0: đưa trực tiếp Dual-Engine ANTIGRAVITY <-> CHATGPT PC + thanh hạn mức Tuần/5H vào web/index.html tự host; biên dịch CSS tĩnh offline web/app.css (37KB, gỡ bỏ Tailwind CDN); thêm PWA (manifest.webmanifest + sw.js) & thông báo xong lượt chạy chống bắn nhầm khi hủy/subagent; nén gzip HTTP & stream Range 206 phát mượt audio/video tới 200MB trên iOS Safari; WebSocket delta patch giảm băng thông 4G; cache (mtime, size) & đóng SQLite WAL chống nghẽn đĩa PC; cập nhật DOM tăng dần không mất bôi đen/giật cuộn + nhớ vị trí cuộn Home + Markdown bảng/blockquote + nút Trích dẫn nhanh.",
   "guide_markdown": "### Cách 1: Chạy 1-Chạm bằng PowerShell (Khuyên dùng — luôn tự kéo bản mới nhất từ GitHub)\nMở **PowerShell** trên máy PC đang chạy Antigravity Desktop / ChatGPT PC và dán lệnh:\n```powershell\nirm https://raw.githubusercontent.com/vudanhdu2/antigravity-mobile-companion/main/install-and-run.ps1 | iex\n```\n\n### Cách 2: Clone Repo từ GitHub & bấm đúp `start-companion.bat`\n```bash\ngit clone https://github.com/vudanhdu2/antigravity-mobile-companion.git\ncd antigravity-mobile-companion\npython companion_server.py --tunnel --detach\n```\n\n### Kiểm thử 21/21 hạng mục Bảo mật, Dual-Engine ChatGPT PC, Khử Trùng step_index, Chạy Ngầm pythonw.exe & WebSocket Realtime\n```bash\npython test_companion_security.py\n```\n\n### Kết nối từ Điện thoại qua Wi-Fi LAN hoặc 4G/5G\n1. Giao diện chuẩn Google Antigravity + ChatGPT PC tự mở trên PC.\n2. Bấm nút **`Settings`** ở góc dưới bên trái Sidebar để mở bảng **Mã QR Offline & Bảo Mật Chủ Động**:\n   - **Chung mạng Wi-Fi**: Quét mã QR cột **Wi-Fi LAN**.\n   - **Đi ra ngoài dùng 4G/5G**: Bấm bật và quét mã QR cột **Cloudflare Tunnel (4G/5G)** (tự động đổi mã PIN sang Session Token 256-bit và đồng bộ Realtime qua `/ws`).",
   "tags": [
@@ -34,10 +34,21 @@
     "cloudflare-tunnel",
     "qr-offline"
   ],
-  "cover_headline": "Antigravity Mobile Companion v2.6.0",
-  "cover_subline": "Dual-Engine Mobile Web · CSS Offline & PWA · Gzip/Range 206 · WS Delta",
-  "cover_meta": "Cache SQLite WAL · DOM tăng dần · Bảng Markdown & Quote · 26/26 Tests PASS",
+  "cover_headline": "Antigravity Mobile Companion v2.6.1",
+  "cover_subline": "Dual-Engine Mobile Web · Menu / + Skills PC · CSS Offline & PWA · WS Delta",
+  "cover_meta": "Lọc /swarm & Skills Realtime · Gzip/Range 206 · Cache SQLite WAL · 27/27 Tests PASS",
   "changelog": [
+    {
+      "version": "v2.6.1",
+      "released_at": "05/12/2026 10:00 (GMT+7)",
+      "commit": "",
+      "summary": "Nâng cấp menu lệnh (/) đồng bộ /swarm, /schedule, /btw, /teamwork, /plugin + tự động gộp Skills thật trên PC, lọc real-time & chọn bằng phím Tab/↑↓ (27/27 PASS)",
+      "changes": [
+        "Bổ sung đầy đủ bộ lệnh chuẩn Antigravity mới (/swarm, /teamwork, /schedule, /automation, /btw, /plugin...) trên cả aihot.vn (RemoteAntigravityAgent.tsx) lẫn bản tự host (web/index.html).",
+        "Tự động nạp danh sách Skills đang cài trên PC (/api/ag-companion/customizations) và gộp thành gợi ý /<ten-skill> kèm huy hiệu Skill.",
+        "Lọc real-time danh sách lệnh theo từ khóa đang gõ (ưu tiên khớp tiền tố, hỗ trợ tìm theo mô tả) và thêm điều hướng bàn phím ↑/↓, Tab, Esc, Enter trên cả Desktop & Mobile."
+      ]
+    },
     {
       "version": "v2.6.0",
       "released_at": "05/12/2026 01:20 (GMT+7)",

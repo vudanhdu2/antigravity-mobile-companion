@@ -4,6 +4,15 @@ Toàn bộ lịch sử phiên bản, ngày giờ phát hành (múi giờ Việt 
 
 ---
 
+## `v2.6.1` — Phát hành: `05/12/2026 10:00 (GMT+7)`
+- **Menu lệnh `/` thông minh đồng bộ trên cả `aihot.vn` & Self-Host (`web/index.html`)**:
+  - Bổ sung đầy đủ bộ lệnh mới của Antigravity (`/swarm`, `/teamwork`, `/schedule`, `/automation`, `/btw`, `/plugin`...).
+  - Tự động nạp danh sách **Skills đang cài trên PC** (từ `/api/ag-companion/customizations`) và gộp vào gợi ý `/` kèm huy hiệu `Skill`.
+  - Lọc real-time theo chữ đang gõ (ưu tiên khớp tiền tố `startsWith`, hỗ trợ tìm cả trong mô tả) + điều hướng bàn phím `↑`/`↓`, `Tab`, `Esc`, `Enter` và thông báo rõ khi không có lệnh khớp.
+  - Mở rộng bộ kiểm thử lên **27/27 PASS**.
+
+---
+
 ## `v2.6.0` — Phát hành: `05/12/2026 01:20 (GMT+7)`
 - **P0 — Tối ưu lõi PC, băng thông 4G/5G & sạch mã nguồn public**:
   - Cache `(mtime_ns, size)` cho `read_local_conversation_detail()` (Antigravity) & `conversation_summaries.db` (kèm `-wal` signature + `contextlib.closing`), giảm mạnh Disk I/O và chống bão WAL checkpoint.

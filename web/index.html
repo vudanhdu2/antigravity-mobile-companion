@@ -717,8 +717,11 @@
   <div id="sharedComposerTemplate" class="hidden">
     <div id="sharedComposerRoot" class="relative w-full">
       <!-- Popup Slash Commands (/) -->
-      <div id="slashMenuPopover" class="hidden absolute bottom-full left-0 right-0 mb-2 rounded-2xl md:rounded-xl bg-[#282926] md:bg-white border border-[#3a3b38] md:border-[#dfdfd8] shadow-2xl py-1.5 max-h-56 overflow-y-auto z-50 thin-scroll">
-        <div class="px-3.5 py-1 text-xs font-medium uppercase tracking-wider text-[#9aa0a6] md:text-[#787878]">Actions &amp; Workflows</div>
+      <div id="slashMenuPopover" class="hidden absolute bottom-full left-0 right-0 mb-2 rounded-2xl md:rounded-xl bg-[#282926] md:bg-white border border-[#3a3b38] md:border-[#dfdfd8] shadow-2xl py-1.5 max-h-64 overflow-y-auto z-50 thin-scroll">
+        <div class="px-3.5 py-1 text-xs font-medium uppercase tracking-wider text-[#9aa0a6] md:text-[#787878] flex items-center justify-between">
+          <span id="slashMenuTitle">Actions, Workflows &amp; Skills</span>
+          <span class="hidden md:inline normal-case tracking-normal text-[#9aa0a6]">Tab / ↑↓ chọn</span>
+        </div>
         <div id="slashMenuItems"></div>
       </div>
 
@@ -746,7 +749,7 @@
             rows="1"
             oninput="handlePromptInput(this)"
             onpaste="handlePasteMedia(event)"
-            onkeydown="if(event.key==='Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229){ event.preventDefault(); submitPrompt(); }"
+            onkeydown="if(handleSlashKeydown(event)) return; if(event.key==='Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229){ event.preventDefault(); submitPrompt(); }"
             placeholder="Ask anything, @ to mention, / for actions"
             class="w-full bg-transparent text-[#e3e3e3] md:text-[#1f1f1f] placeholder-[#8e918f] md:placeholder-[#8e8e8e] text-[16px] md:text-[14px] leading-relaxed outline-none resize-none max-h-32 md:max-h-36 min-h-[26px] md:min-h-[28px]"
           ></textarea>
@@ -1103,14 +1106,24 @@
     // STATE & CẤU HÌNH TOÀN CỤC
     // =========================================================================
     const SLASH_COMMANDS = [
-      { cmd: '/plan', desc: 'Lập kế hoạch từng bước chi tiết trước khi thực thi' },
-      { cmd: '/boost', desc: 'Tư duy sâu đa chiều và kiểm chứng nghiêm ngặt' },
-      { cmd: '/goal', desc: 'Chạy tự động liên tục cho đến khi hoàn thành mục tiêu' },
-      { cmd: '/compact', desc: 'Tóm tắt ngữ cảnh phiên để giải phóng bộ nhớ' },
-      { cmd: '/browser', desc: 'Tự động mở trình duyệt kiểm tra giao diện web' },
-      { cmd: '/grill-me', desc: 'Phỏng vấn làm rõ các quyết định thiết kế hệ thống' },
-      { cmd: '/learn', desc: 'Ghi nhớ quy tắc hoặc bài học mới vào hệ thống' }
+      { cmd: '/swarm', desc: 'Chia việc cho nhiều agent chạy song song', kind: 'command' },
+      { cmd: '/plan', desc: 'Lập kế hoạch từng bước chi tiết trước khi thực thi', kind: 'command' },
+      { cmd: '/boost', desc: 'Tư duy sâu đa chiều và kiểm chứng nghiêm ngặt', kind: 'command' },
+      { cmd: '/goal', desc: 'Chạy tự động liên tục cho đến khi hoàn thành mục tiêu', kind: 'command' },
+      { cmd: '/teamwork', desc: 'Phối hợp nhiều agent tự hành giải quyết dự án lớn', kind: 'command' },
+      { cmd: '/schedule', desc: 'Đặt lịch chạy định kỳ hoặc hẹn giờ tự động', kind: 'command' },
+      { cmd: '/automation', desc: 'Thiết kế tác vụ tự động chạy nền theo lịch', kind: 'command' },
+      { cmd: '/btw', desc: 'Hỏi nhanh câu phụ không làm gián đoạn luồng chính', kind: 'command' },
+      { cmd: '/compact', desc: 'Tóm tắt ngữ cảnh phiên để giải phóng bộ nhớ', kind: 'command' },
+      { cmd: '/browser', desc: 'Tự động mở trình duyệt kiểm tra giao diện web', kind: 'command' },
+      { cmd: '/grill-me', desc: 'Phỏng vấn làm rõ các quyết định thiết kế hệ thống', kind: 'command' },
+      { cmd: '/learn', desc: 'Ghi nhớ quy tắc hoặc bài học mới vào hệ thống', kind: 'command' },
+      { cmd: '/plugin', desc: 'Quản lý & cài đặt plugin từ Agent Marketplace', kind: 'command' }
     ];
+    let pcSkillCommands = [];
+    let pcSkillsLoaded = false;
+    let slashFilteredItems = [];
+    let slashActiveIndex = 0;
 
     let sessionToken = localStorage.getItem('ag_companion_session_token') || '';
     let savedPin = localStorage.getItem('ag_companion_pin') || '';
@@ -2485,9 +2498,11 @@
       const mentionPop = document.getElementById('mentionMenuPopover');
 
       if (val === '/' || (val.startsWith('/') && !val.includes(' '))) {
+        slashActiveIndex = 0;
         renderSlashMenu(val);
         slashPop.classList.remove('hidden');
         mentionPop.classList.add('hidden');
+        ensurePcSkillsLoaded();
       } else if (val.endsWith('@') || /@\w*$/.test(val)) {
         renderMentionMenu();
         mentionPop.classList.remove('hidden');
@@ -3030,16 +3045,116 @@
       }
     }
 
+    async function ensurePcSkillsLoaded() {
+      if (pcSkillsLoaded) return;
+      pcSkillsLoaded = true;
+      try {
+        const data = await apiFetch('/api/ag-companion/customizations');
+        const skills = Array.isArray(data && data.skills) ? data.skills : [];
+        pcSkillCommands = skills
+          .map(s => String(s && s.name || '').trim())
+          .filter(Boolean)
+          .map(name => ({
+            cmd: name.startsWith('/') ? name : '/' + name,
+            desc: 'Skill đã cài trên máy PC',
+            kind: 'skill'
+          }));
+        const slashPop = document.getElementById('slashMenuPopover');
+        const ta = document.getElementById('composerTextarea');
+        if (slashPop && !slashPop.classList.contains('hidden') && ta) {
+          renderSlashMenu(ta.value);
+        }
+      } catch (e) {
+        pcSkillsLoaded = false;
+      }
+    }
+
+    function getMergedSlashCommands(filterVal) {
+      const seen = new Set();
+      const merged = [];
+      for (const item of SLASH_COMMANDS.concat(pcSkillCommands)) {
+        const key = String(item.cmd || '').toLowerCase();
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          merged.push(item);
+        }
+      }
+      const q = (filterVal || '').trim().toLowerCase();
+      if (!q || q === '/') return merged;
+      const term = q.startsWith('/') ? q.slice(1) : q;
+      return merged
+        .filter(s => s.cmd.toLowerCase().includes(term) || (s.desc || '').toLowerCase().includes(term))
+        .sort((a, b) => {
+          const aS = a.cmd.toLowerCase().startsWith(q) ? 0 : 1;
+          const bS = b.cmd.toLowerCase().startsWith(q) ? 0 : 1;
+          if (aS !== bS) return aS - bS;
+          if (a.kind !== b.kind) return a.kind === 'command' ? -1 : 1;
+          return a.cmd.localeCompare(b.cmd);
+        });
+    }
+
+    function handleSlashKeydown(event) {
+      if (event.isComposing || event.keyCode === 229) return false;
+      const slashPop = document.getElementById('slashMenuPopover');
+      if (!slashPop || slashPop.classList.contains('hidden') || slashFilteredItems.length === 0) return false;
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        slashActiveIndex = (slashActiveIndex + 1) % slashFilteredItems.length;
+        renderSlashMenu(document.getElementById('composerTextarea')?.value || '/');
+        return true;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        slashActiveIndex = (slashActiveIndex - 1 + slashFilteredItems.length) % slashFilteredItems.length;
+        renderSlashMenu(document.getElementById('composerTextarea')?.value || '/');
+        return true;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        slashPop.classList.add('hidden');
+        return true;
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const chosen = slashFilteredItems[Math.min(slashActiveIndex, slashFilteredItems.length - 1)];
+        if (chosen) applySlashCmd(chosen.cmd);
+        return true;
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        const ta = document.getElementById('composerTextarea');
+        const cur = (ta ? ta.value : '').trim().toLowerCase();
+        const chosen = slashFilteredItems[Math.min(slashActiveIndex, slashFilteredItems.length - 1)];
+        if (chosen && cur !== chosen.cmd.toLowerCase()) {
+          event.preventDefault();
+          applySlashCmd(chosen.cmd);
+          return true;
+        }
+      }
+      return false;
+    }
+
     function renderSlashMenu(filterVal) {
-      const q = (filterVal || '').toLowerCase();
-      const items = SLASH_COMMANDS.filter(s => s.cmd.startsWith(q));
-      document.getElementById('slashMenuItems').innerHTML = items.map(it => `
+      const items = getMergedSlashCommands(filterVal);
+      slashFilteredItems = items;
+      if (slashActiveIndex >= items.length) slashActiveIndex = 0;
+      const titleEl = document.getElementById('slashMenuTitle');
+      if (titleEl) titleEl.textContent = `Actions, Workflows & Skills (${items.length})`;
+      const listEl = document.getElementById('slashMenuItems');
+      if (!items.length) {
+        listEl.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-[#9aa0a6] md:text-[#787878]">Không thấy lệnh khớp <span class="font-mono text-[#8ab4f8] md:text-[#1967d2]">${escapeHtml((filterVal || '').trim())}</span> — bấm Enter để gửi thẳng nguyên văn.</div>`;
+        return;
+      }
+      listEl.innerHTML = items.map((it, idx) => `
         <button
           type="button"
-          onclick="applySlashCmd('${it.cmd}')"
-          class="w-full px-3.5 py-2 flex items-center justify-between hover:bg-white/[0.06] md:hover:bg-black/[0.04] text-left cursor-pointer"
+          onmouseenter="slashActiveIndex=${idx}"
+          onclick="applySlashCmd('${escapeHtml(it.cmd)}')"
+          class="w-full px-3.5 py-2 flex items-center justify-between text-left cursor-pointer transition-colors ${idx === slashActiveIndex ? 'bg-white/[0.08] md:bg-[#eef4ff]' : 'hover:bg-white/[0.06] md:hover:bg-black/[0.04]'}"
         >
-          <span class="text-[13px] font-mono text-[#8ab4f8] md:text-[#1967d2] font-medium">${it.cmd}</span>
+          <span class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[13px] font-mono text-[#8ab4f8] md:text-[#1967d2] font-medium truncate">${escapeHtml(it.cmd)}</span>
+            ${it.kind === 'skill' ? `<span class="px-1.5 py-0.5 rounded bg-white/10 md:bg-[#f3f3f2] md:border md:border-[#e2e2df] text-xs text-[#c4c7c5] md:text-[#5f6368] shrink-0">Skill</span>` : ''}
+          </span>
           <span class="text-[12.5px] text-[#9aa0a6] md:text-[#6e6e6e] truncate ml-3">${escapeHtml(it.desc)}</span>
         </button>
       `).join('');
@@ -3048,6 +3163,7 @@
     function applySlashCmd(cmd) {
       const ta = document.getElementById('composerTextarea');
       ta.value = cmd + ' ';
+      slashActiveIndex = 0;
       closeAllPopovers();
       ta.focus();
       updateComposerButtonState();
